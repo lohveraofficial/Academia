@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookMarked, Dices, Minus, PenTool, Plus, Scale } from 'lucide-react';
+import { Minus, Plus, Shuffle } from 'lucide-react';
 import { GRAMMAR_UNITS, LANGUAGE_LITERATURE, WRITING_FORMATS } from '../data/syllabus';
 import { useAcademiaStore } from '../store/useAcademiaStore';
 import {
@@ -22,12 +22,9 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
   const [language, setLanguage] = useState<'English' | 'Hindi'>('English');
   const [subTab, setSubTab] = useState<LangSubTab>('literature');
 
-  // Literature state
   const [selectedLitId, setSelectedLitId] = useState<string>('eng-lit-01');
-  // Writing Roulette state
   const [selectedWritingId, setSelectedWritingId] = useState<string>('eng-wrt-01');
   const [roulettePromptIdx, setRoulettePromptIdx] = useState<number>(0);
-  // Grammar state
   const [selectedGrammarId, setSelectedGrammarId] = useState<string>('eng-grm-04');
 
   useEffect(() => {
@@ -106,26 +103,55 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
     () => buildWritingRoulettePrompt(activeWriting, activeWritingTask),
     [activeWriting, activeWritingTask]
   );
-  const grammarPrompt = useMemo(
-    () => buildGrammarRulePrompt(activeGrammar),
-    [activeGrammar]
-  );
+  const grammarPrompt = useMemo(() => buildGrammarRulePrompt(activeGrammar), [activeGrammar]);
+
+  const literatureGroups =
+    language === 'Hindi'
+      ? [
+          {
+            heading: 'Sparsh Bhag 2 — Kavya Khand (स्पर्श भाग-2, काव्य खंड)',
+            items: litList.filter((i) => i.book === 'Sparsh Bhag 2' && i.genre === 'Poetry'),
+          },
+          {
+            heading: 'Sparsh Bhag 2 — Gadya Khand (स्पर्श भाग-2, गद्य खंड)',
+            items: litList.filter((i) => i.book === 'Sparsh Bhag 2' && i.genre === 'Prose'),
+          },
+          {
+            heading: 'Sanchayan Bhag 2 (संचयन भाग-2)',
+            items: litList.filter((i) => i.book === 'Sanchayan Bhag 2'),
+          },
+        ]
+      : [
+          {
+            heading: 'Literature Reader, Prose',
+            items: litList.filter((i) => i.genre === 'Prose'),
+          },
+          {
+            heading: 'Literature Reader, Poetry',
+            items: litList.filter((i) => i.genre === 'Poetry'),
+          },
+          {
+            heading: 'Literature Reader, Drama',
+            items: litList.filter((i) => i.genre === 'Drama'),
+          },
+        ];
 
   return (
-    <div className="space-y-6">
-      {/* Header + Top Language Toggle Switch */}
+    <div className="space-y-8 sheet-enter">
+      {/* Header + Course Switch */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
-          <p className="font-mono text-[11px] font-medium tracking-[0.06em] uppercase text-[#8E8C84]">
-            Marking-Scheme Alignment · Format Economy · Zero-Guessing Grammar
-          </p>
-          <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] text-[#141413]">
-            Languages Lab
+          <h1 className="font-editorial text-[28px] sm:text-[32px] font-semibold tracking-[-0.02em] text-[#162447] leading-tight">
+            Languages
           </h1>
+          <p className="text-[14px] text-[#33415C]">
+            {language === 'English'
+              ? 'English Communicative (Code 101): Interact in English Literature Reader, MCB, and Workbook.'
+              : 'Hindi Course B (Code 085): NCERT Sparsh Bhag 2 (स्पर्श भाग-2) and Sanchayan Bhag 2 (संचयन भाग-2).'}
+          </p>
         </div>
 
-        {/* English Communicative (101) | Hindi Course B (Sparsh & Sanchayan) Toggle */}
-        <div className="inline-flex rounded-[9px] bg-[#F2F0EA] p-1 border border-[#E6E4DD] self-start sm:self-auto">
+        <div className="inline-flex rounded-[6px] bg-[#EEF1F6] p-1 border border-[#DDE2EB] self-start sm:self-auto">
           {(['English', 'Hindi'] as const).map((lang) => {
             const active = language === lang;
             return (
@@ -133,65 +159,38 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
                 key={lang}
                 type="button"
                 onClick={() => setLanguage(lang)}
-                className={`px-4 py-1.5 rounded-[7px] text-xs font-semibold transition cursor-pointer ${
-                  active
-                    ? 'bg-[#141413] text-white shadow-xs'
-                    : 'text-[#63625C] hover:text-[#141413]'
+                className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold transition-colors cursor-pointer ${
+                  active ? 'bg-[#162447] text-white' : 'text-[#33415C] hover:text-[#162447]'
                 }`}
               >
-                {lang === 'English'
-                  ? 'English Communicative (101)'
-                  : 'Hindi Course B · Sparsh & Sanchayan'}
+                {lang === 'English' ? 'English Communicative (101)' : 'Hindi B (Sparsh & Sanchayan)'}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Prescribed CBSE Textbook Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] bg-white border border-[#E6E4DD] px-4 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-[#8E8C84]">
-            Prescribed CBSE Books:
-          </span>
-          {language === 'English' ? (
-            <span className="font-medium text-[#141413]">
-              Interact in English — <strong>Literature Reader</strong> · <strong>Main Course Book (MCB)</strong> · <strong>Workbook</strong> (Code 101)
-            </span>
-          ) : (
-            <span className="font-medium text-[#141413]">
-              NCERT <strong>Sparsh Bhag 2 (स्पर्श भाग-2)</strong> &amp; <strong>Sanchayan Bhag 2 (संचयन भाग-2)</strong> (Code 085)
-            </span>
-          )}
-        </div>
-        <span className="font-mono text-[10.5px] text-[#1F6E43] bg-[#EAF5EE] border border-[#CFE7D8] px-2 py-0.5 rounded">
-          {language === 'English' ? '13 Lit · 4 Writing · 6 Grammar' : '14 Sparsh + 3 Sanchayan · 5 Writing · 4 Vyakaran'}
-        </span>
-      </div>
-
-      {/* 3 Inner Sub-Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E6E4DD] pb-3">
+      {/* 3 Sub-Tabs */}
+      <div className="flex flex-nowrap overflow-x-auto gap-6 border-b border-[#DDE2EB]">
         {(
           [
-            { id: 'literature', label: 'Literature Alignment', icon: BookMarked },
-            { id: 'writing', label: 'Writing Roulette', icon: PenTool },
-            { id: 'grammar', label: 'Grammar Rule Check', icon: Scale },
+            { id: 'literature', label: 'Literature alignment' },
+            { id: 'writing', label: 'Writing roulette' },
+            { id: 'grammar', label: 'Grammar rule check' },
           ] as const
         ).map((tab) => {
-          const Icon = tab.icon;
           const active = subTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-[8px] px-3.5 py-2 text-[13px] font-medium border transition cursor-pointer ${
+              className={`pb-3 text-[14px] border-b-2 -mb-[1px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 active
-                  ? 'bg-white text-[#141413] border-[#141413] shadow-xs font-semibold'
-                  : 'bg-transparent text-[#63625C] border-transparent hover:bg-white/70 hover:text-[#141413]'
+                  ? 'border-[#162447] text-[#162447] font-semibold'
+                  : 'border-transparent text-[#64748B] hover:text-[#162447] font-medium'
               }`}
             >
-              <Icon className="w-4 h-4" />
               {tab.label}
             </button>
           );
@@ -200,42 +199,38 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
 
       {/* SUB-TAB 1: LITERATURE ALIGNMENT */}
       {subTab === 'literature' && (
-        <div className="space-y-6">
-          {/* Active Chapter Alignment Panel */}
-          <section className="editorial-card p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] font-semibold uppercase text-[#8E8C84]">
-                    {activeLit.book} · {activeLit.genre}
-                  </span>
+        <div className="space-y-8">
+          <section className="exam-sheet-ruled pl-6 pr-5 py-6 sm:pl-9 sm:pr-8 sm:py-7 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-[#64748B]">
+                  <span className="font-medium text-[#162447]">{activeLit.book}</span>
+                  <span>{activeLit.genre}</span>
                   <StatusPill
                     status={getDisplayStatus(activeLit.id)}
                     score={getProgress(activeLit.id)?.lastScore}
                   />
                 </div>
-                <h2 className="font-display text-[21px] font-bold text-[#141413]">
+                <h2 className="font-editorial text-[24px] font-semibold text-[#162447] leading-snug">
                   {activeLit.title}
                 </h2>
-                <p className="text-xs text-[#63625C]">Author / Poet: {activeLit.author}</p>
+                <p className="text-[13px] text-[#64748B]">By {activeLit.author}</p>
               </div>
 
-              {/* 0/5 Written Answers Tracker */}
-              <div className="rounded-[9px] bg-[#F8F7F4] border border-[#E6E4DD] px-3.5 py-2.5 flex items-center gap-3">
+              {/* 0/5 Written Answers Counter */}
+              <div className="flex items-center gap-3 rounded-[5px] bg-[#F7F8FA] border border-[#DDE2EB] px-3.5 py-2">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.05em] text-[#8E8C84]">
-                    Written Answers
-                  </p>
-                  <p className="font-mono text-base font-bold tabular-nums text-[#141413]">
-                    {litWrittenCount} / 5
-                  </p>
+                  <span className="block text-[11.5px] text-[#64748B]">Written answers</span>
+                  <span className="font-mono text-base font-semibold tabular-nums text-[#162447]">
+                    {litWrittenCount}/5
+                  </span>
                 </div>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => adjustLitWrittenCount(activeLit.id, -1)}
                     aria-label="Decrease written answer count"
-                    className="p-1.5 rounded bg-white border border-[#E6E4DD] hover:border-[#141413]/40 text-[#63625C] cursor-pointer"
+                    className="p-1.5 rounded-[4px] bg-white border border-[#DDE2EB] hover:border-[#162447] text-[#33415C] cursor-pointer"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -243,7 +238,7 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
                     type="button"
                     onClick={() => adjustLitWrittenCount(activeLit.id, 1)}
                     aria-label="Increase written answer count"
-                    className="p-1.5 rounded bg-white border border-[#E6E4DD] hover:border-[#141413]/40 text-[#141413] cursor-pointer"
+                    className="p-1.5 rounded-[4px] bg-white border border-[#DDE2EB] hover:border-[#162447] text-[#162447] cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -256,110 +251,81 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
               subject={activeLit.language}
               mode="lit_alignment"
               promptText={litPrompt}
-              copyButtonLabel="Copy Marking-Scheme Alignment Prompt"
-              step1Subtitle="Asks Q1, shows official CBSE Marking-Scheme phrasing structure, then tests whether your Q2 adopts that concise style without copy-pasting."
+              copyButtonLabel="Copy marking-scheme alignment prompt"
+              step1Subtitle="Tests Question 1, shows the concise CBSE marking-scheme phrasing style, then checks whether your Question 2 adopts that structure cleanly."
             />
           </section>
 
-          {/* Book-Grouped Literature Chapters */}
-          {(language === 'Hindi'
-            ? [
-                {
-                  heading: 'Sparsh Bhag 2 — Kavya Khand (स्पर्श भाग-2 · काव्य खंड)',
-                  items: litList.filter((i) => i.book === 'Sparsh Bhag 2' && i.genre === 'Poetry'),
-                },
-                {
-                  heading: 'Sparsh Bhag 2 — Gadya Khand (स्पर्श भाग-2 · गद्य खंड)',
-                  items: litList.filter((i) => i.book === 'Sparsh Bhag 2' && i.genre === 'Prose'),
-                },
-                {
-                  heading: 'Sanchayan Bhag 2 (संचयन भाग-2 · पूरक पाठ्यपुस्तक)',
-                  items: litList.filter((i) => i.book === 'Sanchayan Bhag 2'),
-                },
-              ]
-            : [
-                {
-                  heading: 'Interact in English · Literature Reader — Prose (6 Chapters)',
-                  items: litList.filter((i) => i.genre === 'Prose'),
-                },
-                {
-                  heading: 'Interact in English · Literature Reader — Poetry (5 Poems)',
-                  items: litList.filter((i) => i.genre === 'Poetry'),
-                },
-                {
-                  heading: 'Interact in English · Literature Reader — Drama (2 Plays)',
-                  items: litList.filter((i) => i.genre === 'Drama'),
-                },
-              ]
-          ).map((group) => (
-            <div key={group.heading} className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-[14.5px] font-semibold text-[#141413]">
-                  {group.heading}
-                </h3>
-                <span className="font-mono text-[11px] text-[#8E8C84]">
-                  {group.items.length} chapters
-                </span>
+          {/* Book-Grouped Chapter Register */}
+          <div className="space-y-6">
+            {literatureGroups.map((group) => (
+              <div key={group.heading} className="space-y-2.5">
+                <div className="flex items-baseline justify-between">
+                  <h3 className="font-editorial text-[18px] font-semibold text-[#162447]">
+                    {group.heading}
+                  </h3>
+                  <span className="font-mono text-xs text-[#64748B]">
+                    {group.items.length} chapters
+                  </span>
+                </div>
+                <div className="exam-sheet divide-y divide-[#DDE2EB]">
+                  {group.items.map((item) => {
+                    const p = getProgress(item.id);
+                    const st = getDisplayStatus(item.id);
+                    const written = p?.writtenAnswersCount ?? 0;
+                    const isSelected = item.id === activeLit.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelectedLitId(item.id)}
+                        className={`w-full px-4 sm:px-5 py-3.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          isSelected ? 'bg-[#EEF1F6]' : 'hover:bg-[#F7F8FA]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-semibold text-[#162447] truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-[#64748B] truncate">{item.author}</p>
+                        </div>
+
+                        <div className="flex items-center gap-4 shrink-0">
+                          <span
+                            className={`font-mono text-xs tabular-nums ${
+                              written >= 5 ? 'text-[#166534] font-semibold' : 'text-[#64748B]'
+                            }`}
+                          >
+                            {written}/5 written
+                          </span>
+                          <StatusPill status={st} size="sm" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                {group.items.map((item) => {
-                  const p = getProgress(item.id);
-                  const st = getDisplayStatus(item.id);
-                  const written = p?.writtenAnswersCount ?? 0;
-                  const isSelected = item.id === activeLit.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setSelectedLitId(item.id)}
-                      className={`editorial-card-interactive p-4 text-left space-y-2.5 cursor-pointer ${
-                        isSelected ? 'ring-2 ring-[#141413] border-[#141413]' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10.5px] uppercase text-[#8E8C84]">
-                          {item.genre} · {item.book.replace('Interact in English · ', '')}
-                        </span>
-                        <StatusPill status={st} size="sm" />
-                      </div>
-                      <p className="font-display text-[14px] font-semibold text-[#141413] leading-snug">
-                        {item.title}
-                      </p>
-                      <div className="flex items-center justify-between text-xs pt-1 border-t border-[#E6E4DD]/60">
-                        <span className="text-[#63625C] truncate pr-2">{item.author}</span>
-                        <span
-                          className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
-                            written >= 5 ? 'text-[#1F6E43]' : 'text-[#141413]'
-                          }`}
-                        >
-                          {written}/5 written
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
       {/* SUB-TAB 2: WRITING ROULETTE */}
       {subTab === 'writing' && (
-        <div className="space-y-5">
-          <section className="editorial-card p-5 sm:p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] font-semibold uppercase text-[#8E8C84]">
-                    {activeWriting.marks} Marks · Word Limit: {activeWriting.wordLimit}
+        <div className="space-y-6">
+          <section className="exam-sheet-ruled pl-6 pr-5 py-6 sm:pl-9 sm:pr-8 sm:py-7 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-[#64748B]">
+                  <span className="font-mono text-xs text-[#162447] font-medium">
+                    {activeWriting.marks} marks, {activeWriting.wordLimit}
                   </span>
                   <StatusPill
                     status={getDisplayStatus(activeWriting.id)}
                     score={getProgress(activeWriting.id)?.lastScore}
                   />
                 </div>
-                <h2 className="font-display text-[20px] font-bold text-[#141413]">
+                <h2 className="font-editorial text-[23px] font-semibold text-[#162447]">
                   {activeWriting.title}
                 </h2>
               </div>
@@ -367,18 +333,16 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
               <button
                 type="button"
                 onClick={handleSpinWritingRoulette}
-                className="inline-flex items-center justify-center gap-2 rounded-[8px] bg-[#141413] hover:bg-[#2A2A27] text-white px-4 py-2 text-xs font-semibold transition cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-2 rounded-[5px] bg-[#162447] hover:bg-[#1E3A8A] text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer shrink-0"
               >
-                <Dices className="w-4 h-4" />
-                Spin Writing Roulette
+                <Shuffle className="w-3.5 h-3.5" />
+                Spin writing task
               </button>
             </div>
 
-            <div className="rounded-[10px] bg-[#F8F7F4] border border-[#E6E4DD] p-4 space-y-1.5">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-[#8E8C84]">
-                Active Roulette Board Task
-              </p>
-              <p className="text-[14px] font-medium text-[#141413] leading-relaxed">
+            <div className="py-4 border-y border-[#DDE2EB] space-y-1">
+              <span className="text-xs font-medium text-[#64748B]">Assigned board task</span>
+              <p className="text-[15px] font-medium text-[#162447] leading-relaxed max-w-[68ch]">
                 {activeWritingTask}
               </p>
             </div>
@@ -388,13 +352,12 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
               subject={activeWriting.language}
               mode="writing"
               promptText={writingPrompt}
-              copyButtonLabel="Copy CBSE Writing Examiner Prompt"
-              step1Subtitle="Grades strict CBSE format (layout/box/salutation), formal tone, word economy, and grammar/spelling accuracy."
+              copyButtonLabel="Copy writing examiner prompt"
+              step1Subtitle="Grades CBSE format layout, formal tone, word economy, and grammar accuracy."
             />
           </section>
 
-          {/* Format Selector Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="exam-sheet divide-y divide-[#DDE2EB]">
             {writingList.map((fmt) => {
               const isSelected = fmt.id === activeWriting.id;
               return (
@@ -405,19 +368,17 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
                     setSelectedWritingId(fmt.id);
                     setRoulettePromptIdx(0);
                   }}
-                  className={`editorial-card-interactive p-4 text-left space-y-2 cursor-pointer ${
-                    isSelected ? 'ring-2 ring-[#141413] border-[#141413]' : ''
+                  className={`w-full px-4 sm:px-5 py-3.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    isSelected ? 'bg-[#EEF1F6]' : 'hover:bg-[#F7F8FA]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10.5px] font-semibold text-[#8E8C84]">
-                      {fmt.marks}M · {fmt.wordLimit}
+                  <span className="text-[14px] font-semibold text-[#162447]">{fmt.title}</span>
+                  <div className="flex items-center gap-4 shrink-0">
+                    <span className="font-mono text-xs text-[#64748B]">
+                      {fmt.marks} marks, {fmt.wordLimit}
                     </span>
                     <StatusPill status={getDisplayStatus(fmt.id)} size="sm" />
                   </div>
-                  <p className="font-display text-[13.5px] font-semibold text-[#141413] leading-snug">
-                    {fmt.title}
-                  </p>
                 </button>
               );
             })}
@@ -427,7 +388,7 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
 
       {/* SUB-TAB 3: GRAMMAR RULE CHECK */}
       {subTab === 'grammar' && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           <div className="flex flex-wrap gap-2">
             {grammarList.map((unit) => {
               const active = unit.id === activeGrammar.id;
@@ -437,20 +398,20 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
                   key={unit.id}
                   type="button"
                   onClick={() => setSelectedGrammarId(unit.id)}
-                  className={`inline-flex items-center gap-2 rounded-[8px] px-3.5 py-2 text-xs font-medium border transition cursor-pointer ${
+                  className={`inline-flex items-center gap-2 rounded-[5px] px-3.5 py-2 text-[13px] border transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#141413] text-white border-[#141413]'
-                      : 'bg-white text-[#141413] border-[#E6E4DD] hover:border-[#141413]/40'
+                      ? 'bg-[#162447] text-white border-[#162447] font-semibold'
+                      : 'bg-white text-[#162447] border-[#DDE2EB] hover:border-[#162447]/50 font-medium'
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       st === 'mastered'
-                        ? 'bg-[#1F6E43]'
+                        ? 'bg-[#166534]'
                         : st === 'weak'
-                        ? 'bg-[#B8251E]'
+                        ? 'bg-[#B91C1C]'
                         : st === 'recheck'
-                        ? 'bg-[#B45309]'
+                        ? 'bg-[#A16207]'
                         : 'bg-[#94A3B8]'
                     }`}
                   />
@@ -460,22 +421,22 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
             })}
           </div>
 
-          <section className="editorial-card p-5 sm:p-6 space-y-5">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase text-[#8E8C84]">
-                  {language === 'English' ? 'English 101 Grammar' : 'Hindi Course B Vyakaran'} · Zero-Guessing Rule Citation
+          <section className="exam-sheet-ruled pl-6 pr-5 py-6 sm:pl-9 sm:pr-8 sm:py-7 space-y-5">
+            <div className="space-y-2 max-w-[68ch]">
+              <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-[#64748B]">
+                <span>
+                  {language === 'English' ? 'English Communicative Grammar' : 'Hindi Course B Vyakaran'}
                 </span>
                 <StatusPill
                   status={getDisplayStatus(activeGrammar.id)}
                   score={getProgress(activeGrammar.id)?.lastScore}
                 />
               </div>
-              <h2 className="font-display text-[21px] font-bold text-[#141413]">
+              <h2 className="font-editorial text-[24px] font-semibold text-[#162447]">
                 {activeGrammar.title}
               </h2>
-              <p className="text-[13px] text-[#63625C]">
-                <span className="font-semibold text-[#141413]">Board Syllabus Rules:</span>{' '}
+              <p className="text-[14px] text-[#33415C] leading-relaxed">
+                <span className="font-semibold text-[#162447]">Rules tested:</span>{' '}
                 {activeGrammar.ruleFocus}
               </p>
             </div>
@@ -485,8 +446,8 @@ export function LanguagesLabView({ initialLanguage, initialItemId }: LanguagesLa
               subject={activeGrammar.language}
               mode="grammar"
               promptText={grammarPrompt}
-              copyButtonLabel="Copy Rule-Citation Grammar Prompt"
-              step1Subtitle="Requires citing the exact grammatical rule for every answer — guessing right without the rule loses credit."
+              copyButtonLabel="Copy rule-citation grammar prompt"
+              step1Subtitle="Requires stating the exact grammatical rule for every answer so guesses never slip through."
             />
           </section>
         </div>

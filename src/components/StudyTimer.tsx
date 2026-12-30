@@ -37,32 +37,22 @@ export function StudyTimer({ resetKey, onSkipToTest }: StudyTimerProps) {
   const secs = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] bg-[#F8F7F4] border border-[#E6E4DD] px-4 py-3">
-      <div className="flex items-center gap-3.5">
-        <div
-          className={`font-mono text-xl font-bold tabular-nums tracking-tight ${
-            secondsLeft === 0
-              ? 'text-[#1F6E43]'
-              : running
-              ? 'text-[#141413]'
-              : 'text-[#141413]/85'
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 border-y border-[#DDE2EB]">
+      <div className="flex items-center gap-4">
+        <span
+          className={`font-mono text-xl font-semibold tabular-nums tracking-tight ${
+            secondsLeft === 0 ? 'text-[#166534]' : 'text-[#162447]'
           }`}
         >
           {mins}:{secs}
-        </div>
-        <div className="text-xs text-[#63625C] leading-snug">
-          {skipped ? (
-            <span className="font-medium text-[#1F6E43]">
-              Skipped study timer — jump straight to Step 1 Examiner Prompt below.
-            </span>
-          ) : secondsLeft === 0 ? (
-            <span className="font-medium text-[#1F6E43]">
-              25-min NCERT sprint complete! Copy the Examiner Prompt now.
-            </span>
-          ) : (
-            <span>Optional 25-min NCERT read before opening your test sheet.</span>
-          )}
-        </div>
+        </span>
+        <span className="text-[13px] text-[#33415C]">
+          {skipped
+            ? 'Timer skipped. Copy the examiner prompt when your answer sheet is ready.'
+            : secondsLeft === 0
+            ? 'Reading block finished. Open the examiner test below.'
+            : 'Optional 25-minute NCERT reading block before testing on paper.'}
+        </span>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -71,10 +61,10 @@ export function StudyTimer({ resetKey, onSkipToTest }: StudyTimerProps) {
             <button
               type="button"
               onClick={() => setRunning((r) => !r)}
-              className="inline-flex items-center gap-1.5 rounded-[7px] bg-white border border-[#E6E4DD] hover:border-[#141413]/30 px-3 py-1.5 text-xs font-medium text-[#141413] transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-[5px] bg-white border border-[#C2CAD8] hover:border-[#162447] px-3 py-1.5 text-xs font-medium text-[#162447] transition-colors cursor-pointer"
             >
               {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {running ? 'Pause' : secondsLeft < DEFAULT_SECONDS ? 'Resume' : 'Start Timer'}
+              {running ? 'Pause' : secondsLeft < DEFAULT_SECONDS ? 'Resume' : 'Start timer'}
             </button>
             <button
               type="button"
@@ -82,8 +72,8 @@ export function StudyTimer({ resetKey, onSkipToTest }: StudyTimerProps) {
                 setRunning(false);
                 setSecondsLeft(DEFAULT_SECONDS);
               }}
-              title="Reset 25:00 timer"
-              className="inline-flex items-center justify-center rounded-[7px] bg-white border border-[#E6E4DD] hover:border-[#141413]/30 p-1.5 text-[#63625C] hover:text-[#141413] transition cursor-pointer"
+              aria-label="Reset study timer"
+              className="inline-flex items-center justify-center rounded-[5px] bg-white border border-[#DDE2EB] hover:border-[#162447] p-1.5 text-[#64748B] hover:text-[#162447] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -97,14 +87,14 @@ export function StudyTimer({ resetKey, onSkipToTest }: StudyTimerProps) {
             setSkipped((s) => !s);
             if (!skipped) onSkipToTest?.();
           }}
-          className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
             skipped
-              ? 'bg-[#EAF5EE] border-[#CFE7D8] text-[#1F6E43]'
-              : 'bg-[#F2F0EA] border-[#E6E4DD] text-[#141413] hover:bg-[#EAE7DF]'
+              ? 'bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]'
+              : 'bg-[#EEF1F6] text-[#162447] hover:bg-[#DDE2EB]'
           }`}
         >
           <FastForward className="w-3.5 h-3.5" />
-          {skipped ? 'Show Timer' : 'I Know This — Skip to Test'}
+          {skipped ? 'Show timer' : 'Skip to test'}
         </button>
       </div>
     </div>

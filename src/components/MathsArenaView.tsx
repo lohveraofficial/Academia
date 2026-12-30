@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  CheckSquare,
-  Clock,
-  PenLine,
-  Shuffle,
-  Square,
-} from 'lucide-react';
+import { Clock, Shuffle } from 'lucide-react';
 import { MATHS_CHAPTERS } from '../data/syllabus';
 import { useAcademiaStore } from '../store/useAcademiaStore';
 import { buildMathsVariationPrompt } from '../utils/promptBuilder';
@@ -58,162 +51,147 @@ export function MathsArenaView({ initialItemId }: MathsArenaViewProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 sheet-enter">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
-          <p className="font-mono text-[11px] font-medium tracking-[0.06em] uppercase text-[#8E8C84]">
-            CBSE Class 10 Mathematics (Code 041) · Zero Formula-Inventing
-          </p>
-          <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] text-[#141413]">
-            Maths Variation Arena
+          <h1 className="font-editorial text-[28px] sm:text-[32px] font-semibold tracking-[-0.02em] text-[#162447] leading-tight">
+            Mathematics (Code 041)
           </h1>
+          <p className="text-[14px] text-[#33415C]">
+            Practice every CBSE question archetype on paper first so you never invent steps in the exam hall.
+          </p>
         </div>
 
         <button
           type="button"
           onClick={handleShuffle}
-          className="inline-flex items-center justify-center gap-2 rounded-[9px] bg-[#141413] hover:bg-[#2A2A27] hover:-translate-y-[0.5px] text-white px-4 py-2.5 text-[13px] font-semibold shadow-xs transition cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-2 rounded-[5px] bg-[#162447] hover:bg-[#1E3A8A] text-white px-4 py-2.5 text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
         >
           <Shuffle className="w-4 h-4" />
-          Shuffle Chapter
+          Shuffle chapter
         </button>
       </div>
 
-      {/* Selected Chapter Active Arena */}
-      <section ref={arenaRef} className="editorial-card p-5 sm:p-7 space-y-5">
+      {/* Active Chapter Ruled Sheet */}
+      <section ref={arenaRef} className="exam-sheet-ruled pl-6 pr-5 py-6 sm:pl-9 sm:pr-8 sm:py-7 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-[#8E8C84]">
-              Chapter {activeChapter.chapterNumber} · {activeChapter.weightageHint}
-            </span>
+          <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-[#64748B]">
+            <span className="font-medium text-[#162447]">Chapter {activeChapter.chapterNumber}</span>
+            <span>{activeChapter.weightageHint.replace(' · ', ', ')}</span>
             <StatusPill status={status} score={progress?.bestScore} />
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex items-center gap-3">
             {progress?.status === 'mastered' && (
               <button
                 type="button"
                 onClick={() => toggleForceReCheck(activeChapter.id)}
-                className={`inline-flex items-center gap-1 rounded-[6px] border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                   progress.forcedReCheck
-                    ? 'bg-[#FEF5E7] border-[#F6DEB4] text-[#B45309]'
-                    : 'bg-[#F8F7F4] border-[#E6E4DD] text-[#63625C] hover:text-[#141413]'
+                    ? 'bg-[#FEFCE8] border-[#FDE68A] text-[#A16207]'
+                    : 'bg-white border-[#DDE2EB] text-[#33415C] hover:border-[#162447]'
                 }`}
               >
-                <Clock className="w-3 h-3" />
-                {progress.forcedReCheck ? 'Queued for Re-Check' : 'Queue Re-Check'}
+                <Clock className="w-3.5 h-3.5" />
+                {progress.forcedReCheck ? 'Queued for re-check' : 'Queue re-check'}
               </button>
             )}
-            <span className="font-mono text-[11px] text-[#8E8C84]">
-              Best: {progress?.bestScore ?? 0}% · {progress?.attempts ?? 0} att.
+            <span className="font-mono text-xs text-[#64748B] tabular-nums">
+              Best {progress?.bestScore ?? 0}% ({progress?.attempts ?? 0} attempts)
             </span>
           </div>
         </div>
 
-        <h2 className="font-display text-[22px] sm:text-[25px] font-bold tracking-[-0.02em] text-[#141413]">
+        <h2 className="font-editorial text-[24px] sm:text-[27px] font-semibold tracking-[-0.02em] text-[#162447] leading-snug">
           {activeChapter.title}
         </h2>
 
-        {/* Key Recurring Archetypes Checklist */}
-        <div className="rounded-[10px] bg-[#F8F7F4] border border-[#E6E4DD] p-4 space-y-2.5">
-          <p className="font-mono text-[10.5px] font-bold tracking-[0.06em] uppercase text-[#8E8C84]">
-            High-Frequency CBSE Archetypes Covered in This Stress-Test
-          </p>
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-[12.5px] text-[#141413]">
+        {/* Key Board Archetypes (Unnumbered clean bullets — not a sequence) */}
+        <div className="py-4 border-y border-[#DDE2EB] space-y-2.5">
+          <h3 className="text-[13px] font-semibold text-[#162447]">
+            Board question archetypes covered in this stress-test
+          </h3>
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-[13px] text-[#33415C] leading-snug">
             {activeChapter.keyArchetypes.map((arch, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span className="font-mono text-[11px] text-[#8E8C84] mt-0.5">
-                  0{idx + 1}.
-                </span>
-                <span className="leading-snug">{arch}</span>
+              <li key={idx} className="flex items-start gap-2.5">
+                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#162447]/60 shrink-0" />
+                <span>{arch}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        {/* MANDATORY PRE-FLIGHT PAPER GATE */}
-        <div
-          className={`rounded-[10px] border p-4 transition ${
+        {/* Mandatory Pre-Flight Paper Gate (Native accessible checkbox) */}
+        <label
+          className={`flex items-start gap-3 rounded-[5px] border p-4 cursor-pointer select-none transition-colors ${
             paperGateChecked
-              ? 'bg-[#EAF5EE]/75 border-[#CFE7D8]'
-              : 'bg-[#FEF5E7]/85 border-[#F6DEB4]'
+              ? 'bg-[#F0FDF4] border-[#BBF7D0]'
+              : 'bg-[#FEFCE8] border-[#FDE68A]'
           }`}
         >
-          <button
-            type="button"
-            onClick={() => setPaperGateChecked((v) => !v)}
-            className="w-full flex items-start gap-3 text-left cursor-pointer"
-          >
-            {paperGateChecked ? (
-              <CheckSquare className="w-5 h-5 text-[#1F6E43] shrink-0 mt-0.5" />
-            ) : (
-              <Square className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
-            )}
-            <div className="space-y-1">
-              <p className="text-[13.5px] font-semibold text-[#141413]">
-                I have practiced at least 10 sample-paper variations of this chapter on physical paper.
-              </p>
-              <p className="text-xs text-[#63625C] flex items-center gap-1.5">
-                <PenLine className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  Solve on paper first. No inventing formulas in the exam—every variation must be seen at least twice before board day.
-                </span>
-              </p>
-            </div>
-          </button>
-        </div>
+          <input
+            type="checkbox"
+            checked={paperGateChecked}
+            onChange={(e) => setPaperGateChecked(e.target.checked)}
+            className="mt-1 h-4 w-4 rounded border-[#94A3B8] accent-[#166534] shrink-0 cursor-pointer"
+          />
+          <div className="space-y-1">
+            <span className="block text-[13.5px] font-semibold text-[#162447]">
+              I have practiced at least 10 sample-paper variations of this chapter on physical paper.
+            </span>
+            <span className="block text-xs text-[#33415C]">
+              Solve on paper first. No inventing formulas in the exam—every variation must be seen at least twice before board day.
+            </span>
+          </div>
+        </label>
 
-        {/* Step 1 Copy Prompt (LOCKED until gate checked) + Step 2 JSON Paste */}
+        {/* Examiner Loop */}
         <ExaminerLoopPanel
           itemId={activeChapter.id}
           subject="Maths"
           mode="maths_variation"
           promptText={promptText}
-          copyButtonLabel="Copy Variation Stress-Test Prompt"
-          step1Subtitle="Tests 6 distinct CBSE archetypes with strict step-marking penalties (Given/To Prove, formulas, units, final statements)."
+          copyButtonLabel="Copy variation stress-test prompt"
+          step1Subtitle="Tests 6 recurring CBSE archetypes and deducts presentation marks if you skip stating formulas, theorems, units, or Given/To Prove headings."
           locked={!paperGateChecked}
-          lockedMessage="Complete the Pre-Flight Paper Gate checkbox above to unlock the Variation Stress-Test Prompt."
+          lockedMessage="Check the physical paper confirmation above to unlock the stress-test prompt."
         />
 
-        {/* Chapter-Specific Logged Variation Traps */}
+        {/* Active Chapter Traps */}
         {chapterTraps.length > 0 && (
-          <div className="space-y-2 pt-1">
-            <p className="font-mono text-[10.5px] font-bold tracking-[0.06em] uppercase text-[#B8251E] flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Active Variation &amp; Step-Marking Traps for Ch {activeChapter.chapterNumber}
-            </p>
-            <div className="space-y-1.5">
+          <div className="pt-4 border-t border-[#DDE2EB] space-y-2">
+            <h3 className="text-[13px] font-semibold text-[#B91C1C]">
+              Active step-marking and variation traps in Chapter {activeChapter.chapterNumber}
+            </h3>
+            <ul className="space-y-1.5">
               {chapterTraps.map((trap) => (
-                <div
+                <li
                   key={trap.id}
-                  className="rounded-[8px] bg-[#FCECEB] border border-[#F5CFCB] px-3.5 py-2 text-xs text-[#141413]"
+                  className="rounded-[5px] bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2 text-[13px] text-[#162447]"
                 >
                   {trap.text}
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         )}
       </section>
 
-      {/* All 14 CBSE Class 10 Maths Chapters Grid */}
+      {/* 14-Chapter Compact Register */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[17px] font-semibold text-[#141413]">
-            All 14 CBSE Class 10 Chapters
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-editorial text-[20px] font-semibold text-[#162447]">
+            All 14 chapters
           </h2>
-          <span className="font-mono text-[11px] text-[#8E8C84]">
-            Click any chapter to load into the Arena
-          </span>
+          <span className="text-xs text-[#64748B]">Select a chapter to load it above</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="exam-sheet divide-y divide-[#DDE2EB]">
           {MATHS_CHAPTERS.map((chap) => {
             const p = getProgress(chap.id);
             const st = getDisplayStatus(chap.id);
-            const trapCount = state.mistakes.filter(
-              (m) => m.itemId === chap.id && !m.fixed
-            ).length;
+            const trapCount = state.mistakes.filter((m) => m.itemId === chap.id && !m.fixed).length;
             const isSelected = chap.id === activeChapter.id;
 
             return (
@@ -225,28 +203,29 @@ export function MathsArenaView({ initialItemId }: MathsArenaViewProps) {
                   setPaperGateChecked(false);
                   arenaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
-                className={`editorial-card-interactive p-4 text-left space-y-3 cursor-pointer ${
-                  isSelected ? 'ring-2 ring-[#141413] border-[#141413]' : ''
+                className={`w-full px-4 sm:px-5 py-3.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors cursor-pointer ${
+                  isSelected ? 'bg-[#EEF1F6]' : 'hover:bg-[#F7F8FA]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-bold text-[#8E8C84]">
-                    CH {String(chap.chapterNumber).padStart(2, '0')}
+                <div className="flex items-baseline gap-3 min-w-0">
+                  <span className="font-mono text-xs text-[#64748B] w-7 shrink-0">
+                    Ch {chap.chapterNumber}
                   </span>
-                  <StatusPill status={st} size="sm" />
+                  <span className="text-[14px] font-semibold text-[#162447] truncate">
+                    {chap.title}
+                  </span>
                 </div>
 
-                <p className="font-display text-[14px] font-semibold text-[#141413] leading-snug min-h-[40px]">
-                  {chap.title}
-                </p>
-
-                <div className="flex items-center justify-between pt-1 border-t border-[#E6E4DD]/70 font-mono text-[11px] tabular-nums">
-                  <span className="text-[#63625C]">
-                    Best: <strong className="text-[#141413]">{p?.bestScore ?? 0}%</strong>
+                <div className="flex items-center gap-4 shrink-0 pl-10 sm:pl-0">
+                  <span className="font-mono text-xs text-[#64748B] tabular-nums">
+                    Best {p?.bestScore ?? 0}%
                   </span>
-                  <span className={trapCount > 0 ? 'text-[#B8251E] font-semibold' : 'text-[#8E8C84]'}>
-                    {trapCount > 0 ? `${trapCount} trap${trapCount > 1 ? 's' : ''}` : `${p?.attempts ?? 0} att.`}
-                  </span>
+                  {trapCount > 0 && (
+                    <span className="font-mono text-xs font-semibold text-[#B91C1C]">
+                      {trapCount} trap{trapCount > 1 ? 's' : ''}
+                    </span>
+                  )}
+                  <StatusPill status={st} size="sm" />
                 </div>
               </button>
             );

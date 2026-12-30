@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Clock, Flame, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, Clock } from 'lucide-react';
 import {
   ALL_SCIENCE_SST_SUBTOPICS,
   GRAMMAR_UNITS,
@@ -14,7 +14,10 @@ import type { NextDrillTarget, SubjectKey, TabId } from '../types/academia';
 import { StatusPill } from './StatusPill';
 
 interface CommandCenterViewProps {
-  onNavigateTab: (tab: TabId, options?: { itemId?: string; discipline?: string; language?: 'English' | 'Hindi' }) => void;
+  onNavigateTab: (
+    tab: TabId,
+    options?: { itemId?: string; discipline?: string; language?: 'English' | 'Hindi' }
+  ) => void;
   onStartNextDrill: (target: NextDrillTarget) => void;
 }
 
@@ -23,7 +26,6 @@ export function CommandCenterView({ onNavigateTab, onStartNextDrill }: CommandCe
 
   const nextTarget = getHighestPriorityDrill();
 
-  // Compute aggregate stats
   const countMastered = (ids: string[]) =>
     ids.filter((id) => state.progress[id]?.status === 'mastered').length;
   const countWeak = (ids: string[]) =>
@@ -44,92 +46,89 @@ export function CommandCenterView({ onNavigateTab, onStartNextDrill }: CommandCe
     ...GRAMMAR_UNITS.filter((g) => g.language === 'Hindi').map((g) => g.id),
   ];
   const itIds = IT_UNITS.map((u) => u.id);
-  const itTechIds = IT_UNITS.filter((u) => u.category === 'technical').map((u) => u.id);
 
   const subtopicsMastered = countMastered(allSubtopicIds);
   const mathsMastered = countMastered(mathsIds);
-  const mathsWeak = countWeak(mathsIds);
   const langDrillsLogged = [...engIds, ...hinIds].reduce(
     (sum, id) => sum + (state.progress[id]?.attempts ?? 0),
     0
   );
   const itMastered = countMastered(itIds);
   const itReadinessPct = Math.round((itMastered / itIds.length) * 100);
-  const itTechMastered = countMastered(itTechIds);
 
-  const subjectCards: Array<{
+  const subjectRows: Array<{
     key: SubjectKey;
     title: string;
+    subtitle: string;
     code: string;
     mastered: number;
     total: number;
     weak: number;
-    unitLabel: string;
     tab: TabId;
     extra?: { discipline?: string; language?: 'English' | 'Hindi' };
   }> = [
     {
       key: 'Science',
       title: 'Science',
+      subtitle: 'Physics, Chemistry, Biology',
       code: '086',
       mastered: countMastered(sciIds),
       total: sciIds.length,
       weak: countWeak(sciIds),
-      unitLabel: 'subtopics',
       tab: 'science-sst',
       extra: { discipline: 'Physics' },
     },
     {
       key: 'SST',
       title: 'Social Science',
+      subtitle: 'History, Geography, Civics, Economics',
       code: '087',
       mastered: countMastered(sstIds),
       total: sstIds.length,
       weak: countWeak(sstIds),
-      unitLabel: 'subtopics',
       tab: 'science-sst',
       extra: { discipline: 'History' },
     },
     {
       key: 'Maths',
       title: 'Mathematics',
+      subtitle: '14 NCERT chapters and paper variations',
       code: '041',
       mastered: mathsMastered,
       total: mathsIds.length,
-      weak: mathsWeak,
-      unitLabel: 'chapters',
+      weak: countWeak(mathsIds),
       tab: 'maths',
     },
     {
       key: 'English',
       title: 'English Communicative',
+      subtitle: 'Interact in English Literature Reader, MCB, Workbook',
       code: '101',
       mastered: countMastered(engIds),
       total: engIds.length,
       weak: countWeak(engIds),
-      unitLabel: 'Lit/MCB/Gram',
       tab: 'languages',
       extra: { language: 'English' },
     },
     {
       key: 'Hindi',
-      title: 'Hindi B (Sparsh & Sanchayan)',
+      title: 'Hindi Course B',
+      subtitle: 'NCERT Sparsh Bhag 2 and Sanchayan Bhag 2',
       code: '085',
       mastered: countMastered(hinIds),
       total: hinIds.length,
       weak: countWeak(hinIds),
-      unitLabel: 'chapters/units',
       tab: 'languages',
       extra: { language: 'Hindi' },
     },
     {
       key: 'IT',
-      title: 'Info. Technology',
+      title: 'Information Technology',
+      subtitle: 'Technical units and employability skills',
       code: '402',
       mastered: itMastered,
       total: itIds.length,
       weak: countWeak(itIds),
-      unitLabel: 'units',
       tab: 'it',
     },
   ];
@@ -139,178 +138,153 @@ export function CommandCenterView({ onNavigateTab, onStartNextDrill }: CommandCe
     .filter((m) => !m.fixed && (m.category === 'presentation' || m.category === 'keyword'))
     .slice(0, 3);
 
-  const reasonBadge =
+  const nextReasonText =
     nextTarget.reason === 'recheck'
-      ? { label: 'Re-Check Due', cls: 'text-[#B45309] bg-[#FEF5E7] border-[#F6DEB4]' }
+      ? 'Due for 7-day retention check'
       : nextTarget.reason === 'weak'
-      ? { label: 'Weak Trap Priority', cls: 'text-[#B8251E] bg-[#FCECEB] border-[#F5CFCB]' }
-      : { label: 'Next Untouched', cls: 'text-[#64748B] bg-[#F1F5F9] border-[#E2E8F0]' };
+      ? 'Previously scored below 80%'
+      : 'Next untested syllabus topic';
 
   return (
-    <div className="space-y-6">
-      {/* Header + 1-Click Start Next Drill */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <p className="font-mono text-[11px] font-medium tracking-[0.06em] uppercase text-[#8E8C84]">
-            Mission 100% — CBSE Class 10 Mastery Engine
-          </p>
-          <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.025em] text-[#141413] leading-tight">
-            Command Center
-          </h1>
-        </div>
+    <div className="space-y-9 sheet-enter">
+      {/* SIGNATURE HERO: Ruled Examination Dossier Sheet */}
+      <section className="exam-sheet-ruled pl-6 pr-5 py-6 sm:pl-10 sm:pr-8 sm:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: Primary Examination Focus & Immediate Next Drill */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="space-y-2">
+              <h1 className="font-editorial text-[30px] sm:text-[36px] font-semibold tracking-[-0.025em] text-[#162447] leading-[1.12]">
+                Board preparation desk
+              </h1>
+              <p className="text-[14.5px] text-[#33415C] leading-relaxed max-w-[54ch]">
+                Clear every CBSE Class 10 topic on physical paper first, then grade both conceptual accuracy and marking-scheme presentation.
+              </p>
+            </div>
 
-        <div className="flex flex-col items-start md:items-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => onStartNextDrill(nextTarget)}
-            className="inline-flex items-center gap-2 rounded-[9px] bg-[#141413] hover:bg-[#2A2A27] hover:-translate-y-[0.5px] text-white px-5 py-2.5 text-[13.5px] font-semibold shadow-sm transition cursor-pointer"
-          >
-            <Flame className="w-4 h-4 text-[#F8F7F4]" />
-            Start Next Drill
-            <ArrowRight className="w-4 h-4" />
-          </button>
-          <div className="flex items-center gap-1.5 text-[11.5px] text-[#63625C]">
-            <span className={`font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded border ${reasonBadge.cls}`}>
-              {reasonBadge.label}
-            </span>
-            <span className="truncate max-w-[260px] sm:max-w-[340px]">{nextTarget.label}</span>
-          </div>
-        </div>
-      </div>
+            <div className="pt-3 border-t border-[#DDE2EB] space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-medium text-[#64748B]">Recommended next drill</span>
+                <span
+                  className={`px-2 py-0.5 rounded-[4px] font-medium ${
+                    nextTarget.reason === 'recheck'
+                      ? 'bg-[#FEFCE8] text-[#A16207]'
+                      : nextTarget.reason === 'weak'
+                      ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                      : 'bg-[#EEF1F6] text-[#162447]'
+                  }`}
+                >
+                  {nextReasonText}
+                </span>
+              </div>
 
-      {/* Mission 100% Hero KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        <div className="editorial-card p-4 sm:p-5 space-y-1.5">
-          <p className="font-mono text-[10px] font-semibold tracking-[0.06em] uppercase text-[#8E8C84]">
-            Subtopics Mastered
-          </p>
-          <div className="font-mono text-2xl font-bold tabular-nums text-[#1F6E43]">
-            {subtopicsMastered} <span className="text-[#8E8C84] font-medium text-lg">/ {allSubtopicIds.length}</span>
-          </div>
-          <p className="text-xs text-[#63625C]">
-            {((subtopicsMastered / allSubtopicIds.length) * 100).toFixed(1)}% Science &amp; SST cleared
-          </p>
-        </div>
+              <p className="font-editorial text-[20px] font-semibold text-[#162447] leading-snug">
+                {nextTarget.label}
+              </p>
 
-        <div className="editorial-card p-4 sm:p-5 space-y-1.5">
-          <p className="font-mono text-[10px] font-semibold tracking-[0.06em] uppercase text-[#8E8C84]">
-            Maths Chapters Cleared
-          </p>
-          <div className="font-mono text-2xl font-bold tabular-nums text-[#141413]">
-            {mathsMastered} <span className="text-[#8E8C84] font-medium text-lg">/ {mathsIds.length}</span>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onStartNextDrill(nextTarget)}
+                  className="inline-flex items-center justify-center rounded-[5px] bg-[#162447] hover:bg-[#1E3A8A] text-white px-5 py-2.5 text-[13.5px] font-semibold transition-colors cursor-pointer"
+                >
+                  Start next drill
+                </button>
+                {recheckQueueIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('vault')}
+                    className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#A16207] hover:underline underline-offset-4 cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    {recheckQueueIds.length} due for 7-day re-check
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-          <p className="text-xs text-[#63625C]">
-            {mathsWeak > 0 ? (
-              <span className="text-[#B8251E] font-medium">{mathsWeak} weak variation traps active</span>
-            ) : (
-              'Zero weak chapters flagged'
-            )}
-          </p>
-        </div>
 
-        <div className="editorial-card p-4 sm:p-5 space-y-1.5">
-          <p className="font-mono text-[10px] font-semibold tracking-[0.06em] uppercase text-[#8E8C84]">
-            Languages Drills Logged
-          </p>
-          <div className="font-mono text-2xl font-bold tabular-nums text-[#141413]">
-            {langDrillsLogged} <span className="text-sm font-sans font-medium text-[#63625C]">drills</span>
+          {/* Right: Clean Tabular Board Marks Ledger (no 4-card SaaS clutter) */}
+          <div className="lg:col-span-5 lg:pl-7 lg:border-l lg:border-[#DDE2EB] divide-y divide-[#DDE2EB]">
+            <div className="pb-3 flex items-baseline justify-between gap-4">
+              <span className="text-[13px] text-[#33415C]">Science &amp; SST mastered</span>
+              <span className="font-mono text-[20px] font-semibold tabular-nums text-[#166534]">
+                {subtopicsMastered}
+                <span className="text-sm font-normal text-[#64748B]">/{allSubtopicIds.length}</span>
+              </span>
+            </div>
+            <div className="py-3 flex items-baseline justify-between gap-4">
+              <span className="text-[13px] text-[#33415C]">Mathematics chapters cleared</span>
+              <span className="font-mono text-[20px] font-semibold tabular-nums text-[#162447]">
+                {mathsMastered}
+                <span className="text-sm font-normal text-[#64748B]">/{mathsIds.length}</span>
+              </span>
+            </div>
+            <div className="py-3 flex items-baseline justify-between gap-4">
+              <span className="text-[13px] text-[#33415C]">Language drills logged</span>
+              <span className="font-mono text-[20px] font-semibold tabular-nums text-[#162447]">
+                {langDrillsLogged}
+              </span>
+            </div>
+            <div className="pt-3 flex items-baseline justify-between gap-4">
+              <span className="text-[13px] text-[#33415C]">IT 402 readiness</span>
+              <span className="font-mono text-[20px] font-semibold tabular-nums text-[#162447]">
+                {itReadinessPct}%
+              </span>
+            </div>
           </div>
-          <p className="text-xs text-[#63625C]">English 101 &amp; Hindi Course B</p>
-        </div>
-
-        <div className="editorial-card p-4 sm:p-5 space-y-1.5">
-          <p className="font-mono text-[10px] font-semibold tracking-[0.06em] uppercase text-[#8E8C84]">
-            IT 402 Readiness
-          </p>
-          <div className="font-mono text-2xl font-bold tabular-nums text-[#B45309]">
-            {itReadinessPct}%
-          </div>
-          <p className="text-xs text-[#63625C]">
-            {itTechMastered}/{itTechIds.length} high-weightage tech units ready
-          </p>
         </div>
       </section>
 
-      {/* Re-Check Alert Ribbon (if any 7+ day mastered items are due) */}
-      {recheckQueueIds.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] bg-[#FEF5E7] border border-[#F6DEB4] px-4 py-3">
-          <div className="flex items-center gap-2.5 text-[13px] text-[#92400E]">
-            <Clock className="w-4 h-4 shrink-0 text-[#B45309]" />
-            <span>
-              <strong className="font-semibold">{recheckQueueIds.length} mastered topic(s)</strong>{' '}
-              are due for their 7-day 2-question retention re-check.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('vault')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#92400E] hover:text-[#141413] underline underline-offset-4 cursor-pointer shrink-0"
-          >
-            Open Re-Check Queue
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Subject Readiness Matrix */}
+      {/* SUBJECT SYLLABUS REGISTER (Quiet horizontal ledger instead of 6 shadowed SaaS cards) */}
       <section className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-          <h2 className="font-display text-[17px] font-semibold text-[#141413]">
-            Subject Readiness Matrix
-          </h2>
-          <span className="font-mono text-[11px] text-[#8E8C84]">
-            Two Pillars Tracked: Knowledge + Presentation
-          </span>
-        </div>
+        <h2 className="font-editorial text-[21px] font-semibold text-[#162447]">
+          Subject register
+        </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-          {subjectCards.map((card) => {
-            const pct = card.total > 0 ? Math.round((card.mastered / card.total) * 100) : 0;
+        <div className="exam-sheet divide-y divide-[#DDE2EB]">
+          {subjectRows.map((row) => {
+            const pct = row.total > 0 ? Math.round((row.mastered / row.total) * 100) : 0;
             const barColor =
-              pct >= 80 ? 'bg-[#1F6E43]' : card.weak > 0 ? 'bg-[#B45309]' : 'bg-[#141413]';
+              pct >= 80 ? 'bg-[#166534]' : row.weak > 0 ? 'bg-[#A16207]' : 'bg-[#162447]';
 
             return (
               <button
-                key={card.key}
+                key={row.key}
                 type="button"
-                onClick={() => onNavigateTab(card.tab, card.extra)}
-                className="editorial-card-interactive p-4 sm:p-5 text-left space-y-3 group cursor-pointer"
+                onClick={() => onNavigateTab(row.tab, row.extra)}
+                className="w-full px-4 sm:px-6 py-4 text-left hover:bg-[#F7F8FA] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-[15px] font-semibold text-[#141413]">
-                      {card.title}
-                    </span>
-                    <span className="font-mono text-[10.5px] text-[#8E8C84] bg-[#F8F7F4] border border-[#E6E4DD] px-1.5 py-0.5 rounded">
-                      {card.code}
-                    </span>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-[15px] font-semibold text-[#162447]">{row.title}</span>
+                    <span className="font-mono text-[11px] text-[#64748B]">Code {row.code}</span>
                   </div>
-                  <span className="font-mono text-[14px] font-bold tabular-nums text-[#141413]">
-                    {pct}%
-                  </span>
+                  <p className="text-[12.5px] text-[#64748B] truncate">{row.subtitle}</p>
                 </div>
 
-                <div className="h-1.5 w-full rounded-full bg-[#F2F0EA] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                    style={{ width: `${Math.max(pct, card.mastered > 0 ? 4 : 0)}%` }}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#63625C] font-mono tabular-nums">
-                    {card.mastered} / {card.total} {card.unitLabel}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`font-mono text-[11px] font-semibold ${
-                        card.weak > 0 ? 'text-[#B8251E]' : 'text-[#1F6E43]'
-                      }`}
-                    >
-                      {card.weak} Weak
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#8E8C84] group-hover:text-[#141413] group-hover:translate-x-0.5 transition" />
+                <div className="flex items-center gap-5 sm:gap-6 shrink-0">
+                  <div className="w-28 sm:w-36 space-y-1">
+                    <div className="h-[5px] w-full rounded-full bg-[#EEF1F6] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${barColor}`}
+                        style={{ width: `${Math.max(pct, row.mastered > 0 ? 4 : 0)}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between font-mono text-[11px] text-[#64748B] tabular-nums">
+                      <span>
+                        {row.mastered}/{row.total}
+                      </span>
+                      <span className="text-[#162447] font-medium">{pct}%</span>
+                    </div>
                   </div>
+
+                  <span
+                    className={`font-mono text-xs tabular-nums w-16 text-right ${
+                      row.weak > 0 ? 'text-[#B91C1C] font-semibold' : 'text-[#166534]'
+                    }`}
+                  >
+                    {row.weak > 0 ? `${row.weak} weak` : 'Clear'}
+                  </span>
                 </div>
               </button>
             );
@@ -318,37 +292,33 @@ export function CommandCenterView({ onNavigateTab, onStartNextDrill }: CommandCe
         </div>
       </section>
 
-      {/* Bottom Split: Recent Activity & Top Recurring Presentation Traps */}
-      <section className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        {/* Recent Examiner Logs */}
-        <div className="editorial-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-[15px] font-semibold text-[#141413]">
-              Recent Examiner Logs
+      {/* BOTTOM LEDGER: Recent Scored Papers & Active Red-Ink Traps */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-1">
+        {/* Recent scored drills */}
+        <div className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-editorial text-[20px] font-semibold text-[#162447]">
+              Recent graded drills
             </h2>
-            <span className="font-mono text-[11px] text-[#8E8C84]">Last {recentLogs.length} results</span>
+            <span className="text-xs text-[#64748B]">Latest {recentLogs.length}</span>
           </div>
 
           {recentLogs.length === 0 ? (
-            <div className="rounded-[8px] bg-[#F8F7F4] border border-dashed border-[#D2CFC4] p-6 text-center text-xs text-[#63625C]">
-              No examiner JSON results logged yet. Hit <strong>Start Next Drill</strong> to run your first board test.
+            <div className="exam-sheet p-6 text-[13px] text-[#64748B]">
+              No graded results yet. Start your first drill above and paste the examiner JSON when finished.
             </div>
           ) : (
-            <div className="divide-y divide-[#E6E4DD]/80">
+            <div className="exam-sheet divide-y divide-[#DDE2EB]">
               {recentLogs.map((log) => (
-                <div key={log.id} className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                <div key={log.id} className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <p className="text-[13px] font-medium text-[#141413] truncate">
+                    <p className="text-[13.5px] font-medium text-[#162447] truncate">
                       {log.itemLabel}
                     </p>
-                    <p className="text-[11.5px] text-[#63625C] line-clamp-1">
-                      {log.examinerNote}
+                    <p className="text-xs text-[#33415C] line-clamp-1">{log.examinerNote}</p>
+                    <p className="font-mono text-[11px] text-[#64748B]">
+                      Knowledge {log.pillarScores.knowledgePercent}% / Presentation {log.pillarScores.presentationPercent}%
                     </p>
-                    <div className="flex items-center gap-2 font-mono text-[10.5px] text-[#8E8C84]">
-                      <span>Knowledge {log.pillarScores.knowledgePercent}%</span>
-                      <span>·</span>
-                      <span>Presentation {log.pillarScores.presentationPercent}%</span>
-                    </div>
                   </div>
                   <div className="shrink-0">
                     <StatusPill
@@ -363,43 +333,38 @@ export function CommandCenterView({ onNavigateTab, onStartNextDrill }: CommandCe
           )}
         </div>
 
-        {/* Top 3 Recurring Presentation & Keyword Traps */}
-        <div className="editorial-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-[15px] font-semibold text-[#141413]">
-              Top Recurring Presentation &amp; Keyword Traps
+        {/* Active presentation & keyword traps */}
+        <div className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-editorial text-[20px] font-semibold text-[#162447]">
+              Recurring marking-scheme traps
             </h2>
             <button
               type="button"
               onClick={() => onNavigateTab('vault')}
-              className="text-xs font-medium text-[#63625C] hover:text-[#141413] inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-medium text-[#1E3A8A] hover:underline underline-offset-4 cursor-pointer"
             >
-              Open Vault
-              <ArrowRight className="w-3.5 h-3.5" />
+              Open full ledger
             </button>
           </div>
 
           {topTraps.length === 0 ? (
-            <div className="rounded-[8px] bg-[#EAF5EE] border border-[#CFE7D8] p-5 flex items-center gap-3 text-xs text-[#1F6E43]">
+            <div className="exam-sheet p-5 flex items-center gap-2.5 text-[13px] text-[#166534]">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Zero open presentation or keyword traps. Keep writing crisp NCERT answers!</span>
+              <span>No open presentation or keyword traps right now.</span>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="exam-sheet divide-y divide-[#DDE2EB]">
               {topTraps.map((trap) => (
-                <div
-                  key={trap.id}
-                  className="rounded-[9px] bg-[#FCECEB]/80 border border-[#F5CFCB] px-3.5 py-3 space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-[0.05em] uppercase text-[#B8251E]">
-                      <ShieldAlert className="w-3 h-3" />
-                      {trap.category === 'keyword' ? 'Missed NCERT Keyword' : 'Presentation / Misread Trap'}
+                <div key={trap.id} className="px-4 sm:px-5 py-3.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#B91C1C]">
+                      {trap.category === 'keyword' ? 'Missed NCERT term' : 'Presentation or misread trap'}
                     </span>
-                    <span className="font-mono text-[10.5px] text-[#63625C]">{trap.subject}</span>
+                    <span className="text-[#64748B]">{trap.subject}</span>
                   </div>
-                  <p className="text-[12.5px] text-[#141413] leading-snug">{trap.text}</p>
-                  <p className="text-[11px] text-[#63625C] truncate">{trap.itemLabel}</p>
+                  <p className="text-[13px] text-[#162447] leading-snug">{trap.text}</p>
+                  <p className="text-xs text-[#64748B] truncate">{trap.itemLabel}</p>
                 </div>
               ))}
             </div>

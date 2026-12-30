@@ -1,74 +1,129 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-canvas: #F8F7F4;
-  --color-surface: #FFFFFF;
-  --color-subtle: #F2F0EA;
-  --color-hairline: #E6E4DD;
-  --color-hairline-strong: #D2CFC4;
+  --color-paper: #F7F8FA;
+  --color-sheet: #FFFFFF;
+  --color-wash: #EEF1F6;
+  --color-rule: #DDE2EB;
+  --color-rule-strong: #C2CAD8;
 
-  --color-ink: #141413;
-  --color-ink-secondary: #63625C;
-  --color-ink-muted: #8E8C84;
+  --color-ink: #162447;
+  --color-ink-body: #33415C;
+  --color-ink-muted: #64748B;
 
-  --color-mastered: #1F6E43;
-  --color-mastered-tint: #EAF5EE;
-  --color-weak: #B8251E;
-  --color-weak-tint: #FCECEB;
-  --color-recheck: #B45309;
-  --color-recheck-tint: #FEF5E7;
-  --color-untouched: #64748B;
-  --color-untouched-tint: #F1F5F9;
+  --color-examiner-red: #B91C1C;
+  --color-examiner-red-soft: #FEF2F2;
+  --color-marking-green: #166534;
+  --color-marking-green-soft: #F0FDF4;
+  --color-revision-ochre: #A16207;
+  --color-revision-ochre-soft: #FEFCE8;
+  --color-slate-idle: #64748B;
+  --color-slate-idle-soft: #F1F5F9;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--color-canvas);
+    background-color: var(--color-paper);
     color: var(--color-ink);
-    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  h1, h2, h3, .font-display {
-    font-family: var(--font-display);
+  body {
+    margin: 0;
+    line-height: 1.55;
   }
 
   code, pre, textarea.font-mono, .font-mono {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  :focus-visible {
+    outline: 2px solid #1E40AF;
+    outline-offset: 2px;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision editorial card elevation */
-.editorial-card {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
+/* Signature CBSE Answer Booklet double red-ink margin rule */
+.exam-sheet {
+  position: relative;
+  background-color: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
 }
 
-.editorial-card-interactive {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
-  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+.exam-sheet-ruled {
+  position: relative;
+  background-color: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  overflow: hidden;
 }
 
-.editorial-card-interactive:hover {
-  border-color: var(--color-hairline-strong);
-  box-shadow: 0 4px 12px rgba(20, 20, 19, 0.05);
+.exam-sheet-ruled::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 5px;
+  border-right: 1px solid rgba(185, 28, 28, 0.34);
+  background: linear-gradient(
+    to right,
+    rgba(185, 28, 28, 0.88) 0 2px,
+    transparent 2px 5px
+  );
+  pointer-events: none;
 }
 
-/* Subtle custom scrollbar */
+/* Subtle orchestrated entrance — single calm sheet reveal on view switch */
+@keyframes sheetSettle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sheet-enter {
+  animation: sheetSettle 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-enter {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Safe area helpers for Capacitor Android / iOS */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -77,9 +132,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D8D5CB;
+  background: #CBD5E1;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #B8B4A8;
+  background: #94A3B8;
 }

@@ -784,8 +784,8 @@ for (const s of ALL_SCIENCE_SST_SUBTOPICS) {
     id: s.id,
     subject: s.subject,
     tab: 'science-sst',
-    chapter: `Ch ${s.chapterNumber}: ${s.chapterTitle}`,
-    label: `${s.discipline} · ${s.title}`,
+    chapter: `Chapter ${s.chapterNumber}: ${s.chapterTitle}`,
+    label: `${s.discipline}: ${s.title}`,
     discipline: s.discipline,
     defaultMode: 'subtopic',
   });
@@ -796,8 +796,8 @@ for (const m of MATHS_CHAPTERS) {
     id: m.id,
     subject: 'Maths',
     tab: 'maths',
-    chapter: `Ch ${m.chapterNumber}: ${m.title}`,
-    label: `Maths Ch ${m.chapterNumber} · ${m.title}`,
+    chapter: `Chapter ${m.chapterNumber}: ${m.title}`,
+    label: `Maths Ch ${m.chapterNumber}: ${m.title}`,
     defaultMode: 'maths_variation',
   });
 }
@@ -808,7 +808,7 @@ for (const l of LANGUAGE_LITERATURE) {
     subject: l.language,
     tab: 'languages',
     chapter: `${l.book} (${l.genre})`,
-    label: `${l.language} Lit · ${l.title}`,
+    label: `${l.language} Literature: ${l.title}`,
     defaultMode: 'lit_alignment',
   });
 }
@@ -819,7 +819,7 @@ for (const w of WRITING_FORMATS) {
     subject: w.language,
     tab: 'languages',
     chapter: 'Writing Skills',
-    label: `${w.language} Writing · ${w.title}`,
+    label: `${w.language} Writing: ${w.title}`,
     defaultMode: 'writing',
   });
 }
@@ -830,7 +830,7 @@ for (const g of GRAMMAR_UNITS) {
     subject: g.language,
     tab: 'languages',
     chapter: 'Grammar',
-    label: `${g.language} Grammar · ${g.title}`,
+    label: `${g.language} Grammar: ${g.title}`,
     defaultMode: 'grammar',
   });
 }
@@ -840,8 +840,8 @@ for (const u of IT_UNITS) {
     id: u.id,
     subject: 'IT',
     tab: 'it',
-    chapter: u.category === 'technical' ? `Part B · Unit ${u.unitNumber}` : `Part A · Unit ${u.unitNumber}`,
-    label: `IT 402 · ${u.title}`,
+    chapter: u.category === 'technical' ? `Part B, Unit ${u.unitNumber}` : `Part A, Unit ${u.unitNumber}`,
+    label: `IT 402: ${u.title}`,
     defaultMode: 'it_pyq',
   });
 }

@@ -8,35 +8,31 @@ interface StatusPillProps {
 
 const STATUS_META: Record<
   DisplayStatus,
-  { label: string; bg: string; text: string; dot: string; border: string }
+  { label: string; bg: string; text: string; dot: string }
 > = {
   mastered: {
     label: 'Mastered',
-    bg: 'bg-[#EAF5EE]',
-    text: 'text-[#1F6E43]',
-    dot: 'bg-[#1F6E43]',
-    border: 'border-[#CFE7D8]',
+    bg: 'bg-[#F0FDF4]',
+    text: 'text-[#166534]',
+    dot: 'bg-[#166534]',
   },
   weak: {
-    label: 'Weak Trap',
-    bg: 'bg-[#FCECEB]',
-    text: 'text-[#B8251E]',
-    dot: 'bg-[#B8251E]',
-    border: 'border-[#F5CFCB]',
+    label: 'Needs work',
+    bg: 'bg-[#FEF2F2]',
+    text: 'text-[#B91C1C]',
+    dot: 'bg-[#B91C1C]',
   },
   recheck: {
-    label: 'Re-Check Due',
-    bg: 'bg-[#FEF5E7]',
-    text: 'text-[#B45309]',
-    dot: 'bg-[#B45309]',
-    border: 'border-[#F6DEB4]',
+    label: 'Re-check due',
+    bg: 'bg-[#FEFCE8]',
+    text: 'text-[#A16207]',
+    dot: 'bg-[#A16207]',
   },
   untouched: {
-    label: 'Untouched',
+    label: 'Not tested',
     bg: 'bg-[#F1F5F9]',
-    text: 'text-[#64748B]',
+    text: 'text-[#475569]',
     dot: 'bg-[#94A3B8]',
-    border: 'border-[#E2E8F0]',
   },
 };
 
@@ -46,12 +42,12 @@ export function StatusPill({ status, size = 'md', score }: StatusPillProps) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-medium leading-none whitespace-nowrap ${m.bg} ${m.text} ${m.border} ${pad}`}
+      className={`inline-flex items-center gap-1.5 rounded-[4px] font-medium leading-none whitespace-nowrap ${m.bg} ${m.text} ${pad}`}
     >
       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${m.dot}`} />
       <span>{m.label}</span>
       {typeof score === 'number' && score > 0 && (
-        <span className="font-mono font-semibold tabular-nums opacity-85">
+        <span className="font-mono font-medium tabular-nums">
           {score}%
         </span>
       )}

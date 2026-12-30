@@ -45,14 +45,11 @@ function AcademiaShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#141413] flex flex-col lg:flex-row">
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={(tab) => handleNavigateTab(tab)}
-      />
+    <div className="min-h-screen bg-[#F7F8FA] text-[#162447] flex flex-col lg:flex-row">
+      <Sidebar activeTab={activeTab} onSelectTab={(tab) => handleNavigateTab(tab)} />
 
-      <main className="flex-1 min-w-0 px-4 py-6 sm:px-8 sm:py-8 lg:px-11 lg:py-9">
-        <div className="max-w-[1160px] mx-auto">
+      <main className="flex-1 min-w-0 px-4 pt-6 pb-24 sm:px-8 sm:pt-8 lg:px-12 lg:py-10">
+        <div className="max-w-[1040px] mx-auto">
           {activeTab === 'command' && (
             <CommandCenterView
               onNavigateTab={handleNavigateTab}
@@ -67,10 +64,7 @@ function AcademiaShell() {
             />
           )}
           {activeTab === 'maths' && (
-            <MathsArenaView
-              key={`math-${intent.nonce}`}
-              initialItemId={intent.itemId}
-            />
+            <MathsArenaView key={`math-${intent.nonce}`} initialItemId={intent.itemId} />
           )}
           {activeTab === 'languages' && (
             <LanguagesLabView
@@ -80,10 +74,7 @@ function AcademiaShell() {
             />
           )}
           {activeTab === 'it' && (
-            <ItSprintView
-              key={`it-${intent.nonce}`}
-              initialItemId={intent.itemId}
-            />
+            <ItSprintView key={`it-${intent.nonce}`} initialItemId={intent.itemId} />
           )}
           {activeTab === 'vault' && <MistakeVaultView />}
         </div>

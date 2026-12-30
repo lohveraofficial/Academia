@@ -1,15 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  BookOpenCheck,
-  Check,
-  CheckCircle2,
-  Clock,
-  Filter,
-  FlaskConical,
-  KeyRound,
-  RefreshCw,
-} from 'lucide-react';
+import { Check, CheckCircle2, Clock, RefreshCw } from 'lucide-react';
 import { getItemMetaById } from '../data/syllabus';
 import { useAcademiaStore } from '../store/useAcademiaStore';
 import type { MistakeCategory, SubjectKey } from '../types/academia';
@@ -30,26 +20,22 @@ const SUBJECT_FILTERS: Array<'All' | SubjectKey> = [
 const CATEGORY_TABS: Array<{
   id: MistakeCategory;
   label: string;
-  pillar: string;
-  icon: React.ComponentType<{ className?: string }>;
+  helper: string;
 }> = [
   {
     id: 'conceptual',
-    label: 'Conceptual Gaps',
-    pillar: 'Knowledge Pillar',
-    icon: FlaskConical,
+    label: 'Concept gaps',
+    helper: 'Knowledge pillar',
   },
   {
     id: 'keyword',
-    label: 'Missed NCERT Keywords',
-    pillar: 'Presentation Pillar',
-    icon: KeyRound,
+    label: 'Missed NCERT keywords',
+    helper: 'Marking scheme',
   },
   {
     id: 'presentation',
-    label: 'Question-Misreading & Presentation Traps',
-    pillar: 'Presentation Pillar',
-    icon: AlertTriangle,
+    label: 'Question misreading & steps',
+    helper: 'Presentation pillar',
   },
 ];
 
@@ -115,60 +101,55 @@ export function MistakeVaultView() {
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-9 sheet-enter">
       {/* Header */}
       <div className="space-y-1">
-        <p className="font-mono text-[11px] font-medium tracking-[0.06em] uppercase text-[#8E8C84]">
-          Auto-Populated from Pasted JSON Results · Zero Manual Typing
-        </p>
-        <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] text-[#141413]">
-          Mistake Vault &amp; Re-Check
+        <h1 className="font-editorial text-[28px] sm:text-[32px] font-semibold tracking-[-0.02em] text-[#162447] leading-tight">
+          Mistake ledger &amp; re-check queue
         </h1>
+        <p className="text-[14px] text-[#33415C]">
+          Filled automatically from every examiner result you save. Review red-ink notes before board papers and re-test older mastered topics every 7 days.
+        </p>
       </div>
 
-      {/* SECTION 1: 7–10 DAY RETENTION RE-CHECK QUEUE */}
-      <section className="editorial-card p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* SECTION 1: 7-DAY RETENTION RE-CHECK QUEUE */}
+      <section className="exam-sheet-ruled pl-6 pr-5 py-6 sm:pl-9 sm:pr-8 sm:py-7 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#B45309]" />
-              <h2 className="font-display text-[17px] font-semibold text-[#141413]">
-                7–10 Day Retention Re-Check Queue
+            <div className="flex items-center gap-2.5">
+              <Clock className="w-4 h-4 text-[#A16207]" />
+              <h2 className="font-editorial text-[21px] font-semibold text-[#162447]">
+                7-day retention re-check
               </h2>
-              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FEF5E7] text-[#B45309] border border-[#F6DEB4] tabular-nums">
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-[4px] bg-[#FEFCE8] text-[#A16207] tabular-nums">
                 {recheckQueueIds.length} due
               </span>
             </div>
-            <p className="text-xs text-[#63625C]">
-              Automatically surfaces mastered topics whose last test is 7+ days old. Pass 2 sharp trap questions (&gt;=80%) to refresh mastery, or demote back to Weak.
+            <p className="text-[13px] text-[#33415C] max-w-[66ch]">
+              Mastered topics tested 7 or more days ago appear here. Score 80% or higher on 2 quick trap questions to keep them mastered; below 80% moves them back to revision.
             </p>
           </div>
 
-          {/* Dev / Instant Test Toggle: Simulate +7 Days */}
           <button
             type="button"
             onClick={toggleSimulateSevenDays}
-            className={`inline-flex items-center gap-2 rounded-[8px] border px-3 py-2 text-xs font-semibold transition cursor-pointer shrink-0 ${
+            className={`inline-flex items-center gap-2 rounded-[5px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer shrink-0 ${
               state.simulateSevenDays
-                ? 'bg-[#FEF5E7] border-[#B45309] text-[#B45309]'
-                : 'bg-[#F8F7F4] border-[#E6E4DD] text-[#63625C] hover:text-[#141413]'
+                ? 'bg-[#FEFCE8] border-[#A16207] text-[#A16207]'
+                : 'bg-white border-[#DDE2EB] text-[#33415C] hover:border-[#162447]'
             }`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${state.simulateSevenDays ? 'animate-spin' : ''}`} style={{ animationDuration: '8s' }} />
-            {state.simulateSevenDays ? 'Simulating +7 Days (ON)' : 'Simulate 7+ Days'}
+            <RefreshCw className="w-3.5 h-3.5" />
+            {state.simulateSevenDays ? 'Simulating +7 days (on)' : 'Simulate +7 days'}
           </button>
         </div>
 
         {recheckQueueIds.length === 0 ? (
-          <div className="rounded-[10px] bg-[#EAF5EE] border border-[#CFE7D8] p-4 flex items-center gap-3 text-xs text-[#1F6E43]">
-            <BookOpenCheck className="w-4 h-4 shrink-0" />
-            <span>
-              All mastered topics are fresh (&lt; 7 days old). Toggle <strong>Simulate 7+ Days</strong> above or queue any mastered item to test the 2-question Re-Check loop now.
-            </span>
+          <div className="rounded-[5px] bg-[#F0FDF4] border border-[#BBF7D0] px-4 py-3 text-[13px] text-[#166534]">
+            Every mastered topic was tested within the last 7 days. Turn on <strong>Simulate +7 days</strong> above if you want to preview the 2-question check right now.
           </div>
         ) : (
-          <div className="space-y-4">
-            {/* Queue Chips */}
+          <div className="space-y-5">
             <div className="flex flex-wrap gap-2">
               {recheckQueueIds.map((id) => {
                 const meta = getItemMetaById(id);
@@ -179,16 +160,16 @@ export function MistakeVaultView() {
                     key={id}
                     type="button"
                     onClick={() => setActiveReCheckId(id)}
-                    className={`inline-flex items-center gap-2 rounded-[8px] border px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                    className={`inline-flex items-center gap-2 rounded-[5px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#141413] text-white border-[#141413]'
-                        : 'bg-[#FEF5E7]/70 text-[#92400E] border-[#F6DEB4] hover:border-[#B45309]'
+                        ? 'bg-[#162447] text-white border-[#162447]'
+                        : 'bg-[#FEFCE8] text-[#854D0E] border-[#FDE68A] hover:border-[#A16207]'
                     }`}
                   >
-                    <span className="truncate max-w-[240px]">{meta?.label ?? id}</span>
+                    <span className="truncate max-w-[230px]">{meta?.label ?? id}</span>
                     <span
-                      className={`font-mono text-[10px] ${
-                        isSelected ? 'text-[#E6E4DD]' : 'text-[#B45309]'
+                      className={`font-mono text-[11px] ${
+                        isSelected ? 'text-white/75' : 'text-[#A16207]'
                       }`}
                     >
                       {p?.forcedReCheck ? 'Queued' : daysSince(p?.lastTestedAt ?? null)}
@@ -198,15 +179,12 @@ export function MistakeVaultView() {
               })}
             </div>
 
-            {/* Active Re-Check Examiner Loop */}
             {selectedReCheckId && selectedReCheckMeta && (
-              <div className="pt-2 border-t border-[#E6E4DD] space-y-4">
+              <div className="pt-4 border-t border-[#DDE2EB] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-mono text-[10.5px] uppercase text-[#8E8C84]">
-                      Selected Retention Check · {selectedReCheckMeta.chapter}
-                    </p>
-                    <h3 className="font-display text-[17px] font-bold text-[#141413]">
+                    <p className="text-xs text-[#64748B]">{selectedReCheckMeta.chapter}</p>
+                    <h3 className="font-editorial text-[19px] font-semibold text-[#162447]">
                       {selectedReCheckMeta.label}
                     </h3>
                   </div>
@@ -218,8 +196,8 @@ export function MistakeVaultView() {
                   subject={selectedReCheckMeta.subject}
                   mode="recheck"
                   promptText={recheckPrompt}
-                  copyButtonLabel="Copy 2-Question Retention Check Prompt"
-                  step1Subtitle="Asks 2 surgical board-level trap questions. >= 80% refreshes your mastery timestamp; < 80% immediately moves it back to Weak."
+                  copyButtonLabel="Copy 2-question retention check prompt"
+                  step1Subtitle="Asks 2 surgical trap questions. Scoring 80%+ refreshes your mastery date; below 80% moves the topic back to revision."
                 />
               </div>
             )}
@@ -227,12 +205,10 @@ export function MistakeVaultView() {
         )}
       </section>
 
-      {/* SECTION 2: 3-VIEW FILTERABLE MISTAKE VAULT */}
+      {/* SECTION 2: RED-INK MISTAKE LEDGER */}
       <section className="space-y-4">
-        {/* Category Tabs */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="flex flex-nowrap overflow-x-auto gap-6 border-b border-[#DDE2EB]">
           {CATEGORY_TABS.map((cat) => {
-            const Icon = cat.icon;
             const active = activeCategory === cat.id;
             const count = categoryCounts[cat.id];
             return (
@@ -240,24 +216,16 @@ export function MistakeVaultView() {
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
-                className={`editorial-card-interactive p-4 text-left flex items-center justify-between gap-3 cursor-pointer ${
-                  active ? 'ring-2 ring-[#141413] border-[#141413]' : ''
+                className={`pb-3 text-left border-b-2 -mb-[1px] inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[#162447] text-[#162447] font-semibold'
+                    : 'border-transparent text-[#64748B] hover:text-[#162447] font-medium'
                 }`}
               >
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-1.5 text-[10.5px] font-mono uppercase tracking-[0.04em] text-[#8E8C84]">
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{cat.pillar}</span>
-                  </div>
-                  <p className="font-display text-[13.5px] font-semibold text-[#141413] leading-snug">
-                    {cat.label}
-                  </p>
-                </div>
+                <span className="text-[14px]">{cat.label}</span>
                 <span
-                  className={`font-mono text-sm font-bold px-2.5 py-1 rounded-full tabular-nums shrink-0 ${
-                    count > 0
-                      ? 'bg-[#FCECEB] text-[#B8251E]'
-                      : 'bg-[#EAF5EE] text-[#1F6E43]'
+                  className={`font-mono text-xs px-1.5 py-0.5 rounded-[4px] tabular-nums ${
+                    count > 0 ? 'bg-[#FEF2F2] text-[#B91C1C]' : 'bg-[#F0FDF4] text-[#166534]'
                   }`}
                 >
                   {count}
@@ -267,12 +235,9 @@ export function MistakeVaultView() {
           })}
         </div>
 
-        {/* Subject Filter Bar + Show Fixed Toggle */}
+        {/* Subject filter + Show reviewed toggle */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-xs text-[#8E8C84] mr-1">
-              <Filter className="w-3.5 h-3.5" /> Subject:
-            </span>
             {SUBJECT_FILTERS.map((subj) => {
               const active = subjectFilter === subj;
               return (
@@ -280,10 +245,10 @@ export function MistakeVaultView() {
                   key={subj}
                   type="button"
                   onClick={() => setSubjectFilter(subj)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium border transition cursor-pointer ${
+                  className={`rounded-[5px] px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#141413] text-white border-[#141413]'
-                      : 'bg-white text-[#63625C] border-[#E6E4DD] hover:border-[#141413]/30'
+                      ? 'bg-[#162447] text-white'
+                      : 'bg-white text-[#33415C] border border-[#DDE2EB] hover:border-[#162447]/50'
                   }`}
                 >
                   {subj}
@@ -292,52 +257,46 @@ export function MistakeVaultView() {
             })}
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-[#63625C] cursor-pointer select-none">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-[#33415C] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={showFixed}
               onChange={(e) => setShowFixed(e.target.checked)}
-              className="rounded border-[#D2CFC4] accent-[#141413]"
+              className="rounded border-[#94A3B8] accent-[#162447]"
             />
-            Show Fixed / Reviewed
+            Show reviewed items
           </label>
         </div>
 
-        {/* Mistake Entries List */}
+        {/* Ledger Rows */}
         {filteredMistakes.length === 0 ? (
-          <div className="editorial-card p-8 text-center space-y-2">
-            <CheckCircle2 className="w-7 h-7 text-[#1F6E43] mx-auto" />
-            <p className="font-display text-[15px] font-semibold text-[#141413]">
-              Zero open mistakes in this bucket
+          <div className="exam-sheet p-7 text-center space-y-1.5">
+            <CheckCircle2 className="w-6 h-6 text-[#166534] mx-auto" />
+            <p className="font-editorial text-[18px] font-semibold text-[#162447]">
+              Nothing open in this bucket
             </p>
-            <p className="text-xs text-[#63625C]">
-              Whenever you paste a result JSON with gaps, missed NCERT keywords, or presentation traps, they appear here automatically.
+            <p className="text-[13px] text-[#64748B]">
+              Any gaps, missed NCERT keywords, or misreading traps in saved JSON results appear here automatically.
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="exam-sheet divide-y divide-[#DDE2EB]">
             {filteredMistakes.map((entry) => (
               <div
                 key={entry.id}
-                className={`editorial-card p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition ${
-                  entry.fixed ? 'opacity-65 bg-[#F8F7F4]' : ''
+                className={`px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
+                  entry.fixed ? 'bg-[#F7F8FA] opacity-70' : ''
                 }`}
               >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[10.5px] font-bold uppercase px-2 py-0.5 rounded bg-[#F2F0EA] text-[#141413] border border-[#E6E4DD]">
-                      {entry.subject}
-                    </span>
-                    <span className="text-xs font-medium text-[#63625C] truncate">
-                      {entry.itemLabel}
-                    </span>
-                    <span className="font-mono text-[10.5px] text-[#8E8C84]">
-                      · {daysSince(entry.loggedAt)}
-                    </span>
+                <div className="space-y-1 min-w-0 max-w-[68ch]">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                    <span className="font-semibold text-[#162447]">{entry.subject}</span>
+                    <span className="truncate">{entry.itemLabel}</span>
+                    <span className="font-mono text-[11px]">{daysSince(entry.loggedAt)}</span>
                   </div>
                   <p
-                    className={`text-[13.5px] leading-relaxed ${
-                      entry.fixed ? 'line-through text-[#63625C]' : 'text-[#141413]'
+                    className={`text-[14px] leading-relaxed ${
+                      entry.fixed ? 'line-through text-[#64748B]' : 'text-[#162447]'
                     }`}
                   >
                     {entry.text}
@@ -347,14 +306,14 @@ export function MistakeVaultView() {
                 <button
                   type="button"
                   onClick={() => toggleMistakeFixed(entry.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-xs font-semibold transition shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-[5px] border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
                     entry.fixed
-                      ? 'bg-[#EAF5EE] border-[#CFE7D8] text-[#1F6E43]'
-                      : 'bg-white border-[#E6E4DD] text-[#141413] hover:border-[#1F6E43] hover:text-[#1F6E43]'
+                      ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
+                      : 'bg-white border-[#C2CAD8] text-[#162447] hover:border-[#166534] hover:text-[#166534]'
                   }`}
                 >
                   <Check className="w-3.5 h-3.5" />
-                  {entry.fixed ? 'Fixed / Reviewed' : 'Mark Fixed'}
+                  {entry.fixed ? 'Reviewed' : 'Mark reviewed'}
                 </button>
               </div>
             ))}
