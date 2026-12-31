@@ -17,7 +17,13 @@ const THEME_BG_HEX: Record<ThemeSubjectKey, string> = {
 };
 
 function AcademiaAppShell() {
-  const { state, todayStreakLit, pendingIgnition, clearPendingIgnition } = useAcademiaStore();
+  const {
+    state,
+    todayStreakLit,
+    pendingIgnition,
+    clearPendingIgnition,
+    setFocusSubject,
+  } = useAcademiaStore();
 
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     if (typeof window === 'undefined') return 'focus';
@@ -27,7 +33,7 @@ function AcademiaAppShell() {
     return 'focus';
   });
 
-  const [focusSubject, setFocusSubject] = useState<ThemeSubjectKey>('science');
+  const focusSubject = state.focusSubject;
   const [dashboardSubject, setDashboardSubject] = useState<ThemeSubjectKey>('all');
   const [incomingTarget, setIncomingTarget] = useState<FocusIncomingTarget | null>(null);
   const [quickRollTrigger, setQuickRollTrigger] = useState<number>(() => {
@@ -72,11 +78,15 @@ function AcademiaAppShell() {
       });
       setActiveTab('focus');
     },
-    []
+    [setFocusSubject]
   );
 
   const handleClearIncomingTarget = useCallback(() => {
     setIncomingTarget(null);
+  }, []);
+
+  const handleConsumeQuickRoll = useCallback(() => {
+    setQuickRollTrigger(0);
   }, []);
 
   return (
@@ -93,7 +103,6 @@ function AcademiaAppShell() {
           mode="tab"
           onGoToFocus={() => {
             setActiveTab('focus');
-            setQuickRollTrigger((c) => c + 1);
           }}
         />
       ) : (
@@ -107,6 +116,7 @@ function AcademiaAppShell() {
               incomingTarget={incomingTarget}
               onClearIncomingTarget={handleClearIncomingTarget}
               quickRollTrigger={quickRollTrigger}
+              onConsumeQuickRoll={handleConsumeQuickRoll}
               onShufflingChange={setIsShuffling}
             />
           )}

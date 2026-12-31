@@ -54,12 +54,40 @@ export function DashboardView({
   const [displayedScore, setDisplayedScore] = useState(0);
   const [dragTranslateY, setDragTranslateY] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [bottomFadeOpacity, setBottomFadeOpacity] = useState(1);
 
   const displayedScoreRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const dragMetaRef = useRef({ startY: 0, deltaY: 0, active: false, didDrag: false });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Scroll-responsive bottom fade: full ~35% atmospheric fade at top, dissolves cleanly as user scrolls down
+  useEffect(() => {
+    const updateScrollFade = () => {
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      if (maxScroll <= 16) {
+        setBottomFadeOpacity(0);
+        return;
+      }
+      const dissolveRange = Math.min(maxScroll * 0.85, 220);
+      const progress = Math.min(1, Math.max(0, window.scrollY / Math.max(1, dissolveRange)));
+      setBottomFadeOpacity(Number((1 - progress).toFixed(3)));
+    };
+
+    updateScrollFade();
+    const rafId = requestAnimationFrame(updateScrollFade);
+    window.addEventListener('scroll', updateScrollFade, { passive: true });
+    window.addEventListener('resize', updateScrollFade, { passive: true });
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', updateScrollFade);
+      window.removeEventListener('resize', updateScrollFade);
+    };
+  }, [subjectTheme]);
 
   const metrics = useMemo(
     () => computeSubjectMetrics(subjectTheme),
@@ -663,6 +691,14 @@ export function DashboardView({
           </div>
         </section>
       </div>
+
+      {/* Solid floor behind Vault bar & bottom nav + scroll-dissolving bottom 35% atmospheric fade */}
+      <div className="dashboard-bottom-floor" aria-hidden="true" />
+      <div
+        className="dashboard-bottom-fade"
+        aria-hidden="true"
+        style={{ opacity: drawerOpen ? 0 : bottomFadeOpacity }}
+      />
 
       {/* Scrim + Hidden Draggable Bottom Peek Drawer ("Attention & Mistake Vault") */}
       <div

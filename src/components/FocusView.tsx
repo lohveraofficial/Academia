@@ -2,12 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   buildPromptForTopic,
   getFilteredTopics,
+  getRollableTopicById,
   hasCustomSubFilter,
 } from '../data/rollablePool';
 import { useAcademiaStore } from '../store/useAcademiaStore';
 import {
   DROPDOWN_SUBJECT_ORDER,
+  SUBJECT_ICON_SVG_STRINGS,
   SUBJECT_THEME_MAP,
+  SUBJECT_WATERMARK_SVG_STRINGS,
   SubjectIcon,
   SubjectWatermark,
 } from '../theme/subjects';
@@ -34,25 +37,150 @@ interface FocusViewProps {
   incomingTarget: FocusIncomingTarget | null;
   onClearIncomingTarget: () => void;
   quickRollTrigger: number;
+  onConsumeQuickRoll: () => void;
   onShufflingChange: (shuffling: boolean) => void;
 }
 
 type WizardStep = 0 | 1 | 2 | 3 | 4; // 0 = Roller, 1 = Prepare, 2 = Copy Prompt, 3 = Paste JSON, 4 = Done
 
-interface Particle {
+interface AmbientMote {
+  angle: number;
+  radius: number;
+  size: number;
+  speed: number;
+  phase: number;
+}
+
+interface Shockwave {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  alpha: number;
+  width: number;
+  rgb: [number, number, number];
+  delay: number;
+}
+
+interface ConfettiPiece {
   x: number;
   y: number;
   vx: number;
   vy: number;
   size: number;
-  rotation: number;
+  rot: number;
   vr: number;
+  wobble: number;
   color: string;
-  shape: 'circle' | 'pill';
+  shape: 'pill' | 'star' | 'dot' | 'diamond';
   life: number;
+  decay: number;
 }
 
-const SHUFFLE_SCHEDULE_MS = [42, 46, 52, 58, 66, 76, 90, 108, 132, 164, 210];
+interface DrumSlotRefs {
+  el: HTMLDivElement | null;
+  wm: HTMLDivElement | null;
+  icon: HTMLSpanElement | null;
+  subj: HTMLSpanElement | null;
+  chapter: HTMLDivElement | null;
+  title: HTMLDivElement | null;
+  summary: HTMLParagraphElement | null;
+  branch: HTMLSpanElement | null;
+  duration: HTMLSpanElement | null;
+  boundId: string | null;
+}
+
+const MAX_ROLLS = 3;
+const DRUM_SLOTS = [-2, -1, 0, 1, 2] as const;
+
+/**
+ * Continuous C2-smooth velocity-integrated spin profile (400 samples for 120Hz fluidity):
+ *   1. Smooth wind-up pullback (-0.38 cards)
+ *   2. High-energy surge + long silky exponential deceleration tail
+ *   3. Magnetic detent overshoot (+0.15 cards) + damped cosine spring settle
+ */
+function buildSpinProfile(totalCards: number) {
+  const N = 400;
+  const pos = new Float32Array(N + 1);
+  const vel = new Float32Array(N + 1);
+
+  const uWindEnd = 0.1;
+  const uGlideEnd = 0.84;
+  const pullback = -0.38;
+  const overshoot = 0.15;
+
+  const glideStartIdx = Math.round(uWindEnd * N);
+  const glideEndIdx = Math.round(uGlideEnd * N);
+
+  // 1. Wind-up velocity (negative sine lobe)
+  let windArea = 0;
+  for (let i = 0; i <= glideStartIdx; i++) {
+    const p = i / glideStartIdx;
+    vel[i] = -Math.sin(Math.PI * p);
+    if (i > 0) windArea += 0.5 * (vel[i - 1] + vel[i]) * (1 / N);
+  }
+  const windScale = pullback / (windArea || -1);
+  for (let i = 0; i <= glideStartIdx; i++) vel[i] *= windScale;
+
+  // 2. Main roll velocity (asymmetric surge + velvety long tail)
+  let glideArea = 0;
+  for (let i = glideStartIdx; i <= glideEndIdx; i++) {
+    const s = (i - glideStartIdx) / (glideEndIdx - glideStartIdx);
+    const v = Math.pow(s, 0.76) * Math.pow(1 - s, 2.12);
+    vel[i] = v;
+    if (i > glideStartIdx) glideArea += 0.5 * (vel[i - 1] + vel[i]) * (1 / N);
+  }
+  const glideDistance = totalCards + overshoot - pullback;
+  const glideScale = glideDistance / (glideArea || 1);
+  for (let i = glideStartIdx; i <= glideEndIdx; i++) vel[i] *= glideScale;
+
+  // Integrate wind-up + glide
+  pos[0] = 0;
+  for (let i = 1; i <= glideEndIdx; i++) {
+    pos[i] = pos[i - 1] + 0.5 * (vel[i - 1] + vel[i]) * (1 / N);
+  }
+
+  // 3. Magnetic detent spring settle from (totalCards + overshoot) back to exact totalCards
+  for (let i = glideEndIdx + 1; i <= N; i++) {
+    const p = (i - glideEndIdx) / (N - glideEndIdx);
+    const envelope = Math.pow(1 - p, 2.3);
+    const wave = Math.cos(p * Math.PI * 1.5);
+    pos[i] = totalCards + overshoot * envelope * wave;
+    vel[i] = (pos[i] - pos[i - 1]) * N;
+  }
+  pos[N] = totalCards;
+  vel[N] = 0;
+
+  let maxVel = 0.001;
+  for (let i = 0; i <= N; i++) {
+    if (Math.abs(vel[i]) > maxVel) maxVel = Math.abs(vel[i]);
+  }
+
+  return {
+    sample(u: number) {
+      const clamped = Math.max(0, Math.min(1, u));
+      const f = clamped * N;
+      const i0 = Math.floor(f);
+      const i1 = Math.min(N, i0 + 1);
+      const frac = f - i0;
+      const p = pos[i0] + (pos[i1] - pos[i0]) * frac;
+      const v = vel[i0] + (vel[i1] - vel[i0]) * frac;
+      return { pos: p, vel: v, speedNorm: Math.abs(v) / maxVel };
+    },
+  };
+}
+
+function drawStar(c: CanvasRenderingContext2D, r: number) {
+  c.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.38;
+    const a = (i * Math.PI) / 4;
+    if (i === 0) c.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else c.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  c.closePath();
+  c.fill();
+}
 
 export function FocusView({
   subjectTheme,
@@ -60,6 +188,7 @@ export function FocusView({
   incomingTarget,
   onClearIncomingTarget,
   quickRollTrigger,
+  onConsumeQuickRoll,
   onShufflingChange,
 }: FocusViewProps) {
   const {
@@ -70,18 +199,43 @@ export function FocusView({
     toggleSound,
     updateSubFilters,
     adjustLitWrittenCount,
+    getFocusRollSession,
+    recordRolledTopic,
+    selectRolledTopic,
+    resetFocusRolls,
   } = useAcademiaStore();
 
   const soundOn = state.preferences.soundOn;
   const subFilters = state.preferences.subFilters;
 
-  // Roller state — Curiosity-first: currentTopic starts null (mystery card)
-  const [currentTopic, setCurrentTopic] = useState<RollableTopic | null>(null);
-  const [previewTopic, setPreviewTopic] = useState<RollableTopic | null>(null);
-  const [isShuffling, setIsShuffling] = useState(false);
-  const [tickPhase, setTickPhase] = useState<'none' | 'up' | 'down'>('none');
-  const [isLanding, setIsLanding] = useState(false);
-  const [dialAngle, setDialAngle] = useState(0);
+  // Persisted 3-roll session for the current subject (survives tab switches & reloads!)
+  const rollSession = getFocusRollSession(subjectTheme);
+  const rolledTopics = useMemo(
+    () =>
+      rollSession.rolledIds
+        .map((id) => getRollableTopicById(id))
+        .filter((t): t is RollableTopic => Boolean(t)),
+    [rollSession.rolledIds]
+  );
+
+  const currentTopic = useMemo<RollableTopic | null>(() => {
+    if (rollSession.selectedId) {
+      const found = getRollableTopicById(rollSession.selectedId);
+      if (found) return found;
+    }
+    if (rolledTopics.length > 0) {
+      return rolledTopics[rolledTopics.length - 1];
+    }
+    return null;
+  }, [rollSession.selectedId, rolledTopics]);
+
+  const rollsUsed = rolledTopics.length;
+  const rollsLocked = rollsUsed >= MAX_ROLLS;
+
+  // Kinetic 3D roller visual state
+  const [isSpinning, setIsSpinning] = useState(false);
+  const [isLocking, setIsLocking] = useState(false);
+  const [justRevealed, setJustRevealed] = useState(false);
 
   // Popovers & Sheets
   const [menuOpen, setMenuOpen] = useState(false);
@@ -106,11 +260,71 @@ export function FocusView({
     newMistakesCount: number;
   } | null>(null);
 
+  // DOM & Animation Refs (zero-re-render 60/120fps engine)
+  const focusShellRef = useRef<HTMLDivElement | null>(null);
+  const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const topicCardRef = useRef<HTMLElement | null>(null);
+  const ctaProgressRef = useRef<HTMLSpanElement | null>(null);
+  const ctaIconRef = useRef<HTMLSpanElement | null>(null);
+  const drumSlotsRef = useRef<DrumSlotRefs[]>(
+    DRUM_SLOTS.map(() => ({
+      el: null,
+      wm: null,
+      icon: null,
+      subj: null,
+      chapter: null,
+      title: null,
+      summary: null,
+      branch: null,
+      duration: null,
+      boundId: null,
+    }))
+  );
+
+  // Live continuous FX state mutated inside RAF loops
+  const fxStateRef = useRef({
+    subject: subjectTheme,
+    isSpinning: false,
+    wizardActive: false,
+    energy: 0,
+    spinVel: 0,
+    direction: 1 as 1 | -1,
+    bgW: 360,
+    bgH: 640,
+    astroAngleA: 0,
+    astroAngleB: 0,
+    astroAngleC: 0,
+    ambientMotes: Array.from({ length: 24 }, (_, i): AmbientMote => {
+      const f1 = ((i * 0.61803398875) % 1);
+      const f2 = ((i * 0.38196601125 + 0.27) % 1);
+      const f3 = ((i * 0.7548776662 + 0.13) % 1);
+      return {
+        angle: (Math.PI * 2 * i) / 24 + f1 * 0.3,
+        radius: 96 + f2 * 82,
+        size: 1.4 + f3 * 2.2,
+        speed: 0.14 + f1 * 0.22,
+        phase: f2 * Math.PI * 2,
+      };
+    }),
+    shockwaves: [] as Shockwave[],
+    confetti: [] as ConfettiPiece[],
+  });
+
+  const spinRafRef = useRef<number | null>(null);
   const recentIdsRef = useRef<string[]>([]);
-  const shuffleTimerRef = useRef<number | null>(null);
-  const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const deckWrapRef = useRef<HTMLDivElement | null>(null);
-  const rafParticlesRef = useRef<number | null>(null);
+  const soundOnRef = useRef(soundOn);
+  const revealTimeoutRef = useRef<number | null>(null);
+
+  // Pointer swipe/flick gesture state
+  const pointerRef = useRef({
+    active: false,
+    startY: 0,
+    lastY: 0,
+    lastT: 0,
+    velocity: 0,
+    movedEnough: false,
+  });
 
   const filteredPool = useMemo(
     () => getFilteredTopics(subjectTheme, subFilters),
@@ -125,16 +339,320 @@ export function FocusView({
   const subjectMeta = SUBJECT_THEME_MAP[subjectTheme];
   const customFilterActive = hasCustomSubFilter(subjectTheme, subFilters);
 
-  // Sync parent shuffling visual state
+  // Keep refs synced with latest React values
   useEffect(() => {
-    onShufflingChange(isShuffling);
-  }, [isShuffling, onShufflingChange]);
+    soundOnRef.current = soundOn;
+  }, [soundOn]);
 
-  // Cleanup timers on unmount
+  useEffect(() => {
+    fxStateRef.current.subject = subjectTheme;
+  }, [subjectTheme]);
+
+  useEffect(() => {
+    fxStateRef.current.wizardActive = wizardStep > 0;
+  }, [wizardStep]);
+
+  useEffect(() => {
+    onShufflingChange(isSpinning);
+  }, [isSpinning, onShufflingChange]);
+
+  // Trigger clean reveal bloom animation on card
+  const triggerCardRevealPulse = useCallback(() => {
+    if (revealTimeoutRef.current) window.clearTimeout(revealTimeoutRef.current);
+    setJustRevealed(false);
+    requestAnimationFrame(() => {
+      setJustRevealed(true);
+      revealTimeoutRef.current = window.setTimeout(() => {
+        setJustRevealed(false);
+      }, 820);
+    });
+  }, []);
+
+  // Dual shockwave + 42-particle multi-shape confetti burst
+  const triggerShockwaveAndBurst = useCallback((themeKey: ThemeSubjectKey) => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const fx = fxStateRef.current;
+    const meta = SUBJECT_THEME_MAP[themeKey] || SUBJECT_THEME_MAP.science;
+    const cx = fx.bgW * 0.5;
+    const cy = fx.bgH * 0.45;
+
+    fx.shockwaves.push(
+      { x: cx, y: cy, r: 64, maxR: 235, alpha: 0.52, width: 3.2, rgb: meta.rgb, delay: 0 },
+      { x: cx, y: cy, r: 54, maxR: 202, alpha: 0.34, width: 1.8, rgb: meta.rgb, delay: 0.08 }
+    );
+
+    const shapes: ConfettiPiece['shape'][] = ['pill', 'star', 'dot', 'diamond'];
+    for (let i = 0; i < 42; i++) {
+      const angle = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.24;
+      const speed = 2.6 + Math.random() * 5.2;
+      const edgeR = 38 + Math.random() * 44;
+      fx.confetti.push({
+        x: cx + Math.cos(angle) * edgeR * 0.9,
+        y: cy + Math.sin(angle) * edgeR * 1.05,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.5,
+        size: 3.2 + Math.random() * 4.4,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.24,
+        wobble: Math.random() * Math.PI * 2,
+        color: meta.accentPalette[i % meta.accentPalette.length],
+        shape: shapes[i % shapes.length],
+        life: 1,
+        decay: 0.015 + Math.random() * 0.011,
+      });
+    }
+  }, []);
+
+  // Continuous Background Astrolabe + Vortex + Shockwave + Foreground Confetti RAF loop
+  useEffect(() => {
+    const shell = focusShellRef.current;
+    const bgCanvas = bgCanvasRef.current;
+    const fgCanvas = fgCanvasRef.current;
+    if (!shell || !bgCanvas || !fgCanvas) return;
+
+    const bgCtx = bgCanvas.getContext('2d');
+    const fgCtx = fgCanvas.getContext('2d');
+    if (!bgCtx || !fgCtx) return;
+
+    const syncCanvasSizes = () => {
+      const rect = shell.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      fxStateRef.current.bgW = rect.width;
+      fxStateRef.current.bgH = rect.height;
+      bgCanvas.width = Math.round(rect.width * dpr);
+      bgCanvas.height = Math.round(rect.height * dpr);
+      fgCanvas.width = Math.round(rect.width * dpr);
+      fgCanvas.height = Math.round(rect.height * dpr);
+      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      fgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    syncCanvasSizes();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCanvasSizes) : null;
+    ro?.observe(shell);
+    window.addEventListener('resize', syncCanvasSizes);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const renderFxLoop = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const fx = fxStateRef.current;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const meta = SUBJECT_THEME_MAP[fx.subject] || SUBJECT_THEME_MAP.science;
+      const [r, g, b] = meta.rgb;
+      const cx = fx.bgW * 0.5;
+      const cy = fx.bgH * 0.45;
+
+      if (!fx.isSpinning) {
+        fx.energy += (0 - fx.energy) * Math.min(1, dt * 4.5);
+        fx.spinVel += (0 - fx.spinVel) * Math.min(1, dt * 5);
+      }
+
+      const dir = fx.direction;
+      const spinBoost = fx.spinVel;
+      if (!reduced) {
+        fx.astroAngleA += dt * (0.14 + spinBoost * 3.8) * dir;
+        fx.astroAngleB -= dt * (0.1 + spinBoost * 2.5) * dir;
+        fx.astroAngleC += dt * (0.06 + spinBoost * 1.4) * dir;
+      }
+
+      bgCtx.clearRect(0, 0, fx.bgW, fx.bgH);
+
+      // Render subtle astrolabe rings & motes when on roller stage (dimmer when wizard open)
+      const stageFade = fx.wizardActive ? 0.35 : 1;
+      const energy = fx.energy;
+      const baseScale = 1 + energy * 0.075;
+
+      if (energy > 0.01) {
+        const aura = bgCtx.createRadialGradient(cx, cy, 18, cx, cy, 184 * baseScale);
+        aura.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.18 * energy})`);
+        aura.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${0.07 * energy})`);
+        aura.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        bgCtx.fillStyle = aura;
+        bgCtx.beginPath();
+        bgCtx.arc(cx, cy, 184 * baseScale, 0, Math.PI * 2);
+        bgCtx.fill();
+      }
+
+      // Outer delicate tick ring
+      bgCtx.save();
+      bgCtx.translate(cx, cy);
+      bgCtx.rotate(fx.astroAngleA);
+      const rOuter = Math.min(162, fx.bgW * 0.43) * baseScale;
+      bgCtx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.13 + energy * 0.22) * stageFade})`;
+      bgCtx.lineWidth = 1.2;
+      bgCtx.setLineDash([3, 10]);
+      bgCtx.beginPath();
+      bgCtx.arc(0, 0, rOuter, 0, Math.PI * 2);
+      bgCtx.stroke();
+      bgCtx.setLineDash([]);
+
+      // Two glowing orbital sweep arcs on outer ring
+      bgCtx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.22 + energy * 0.45) * stageFade})`;
+      bgCtx.lineWidth = 2.2;
+      bgCtx.lineCap = 'round';
+      bgCtx.beginPath();
+      bgCtx.arc(0, 0, rOuter, -0.4, 0.55 + energy * 0.7);
+      bgCtx.stroke();
+      bgCtx.beginPath();
+      bgCtx.arc(0, 0, rOuter, Math.PI - 0.35, Math.PI + 0.5 + energy * 0.6);
+      bgCtx.stroke();
+      bgCtx.restore();
+
+      // Middle counter-rotating segmented ring + compass beads
+      bgCtx.save();
+      bgCtx.translate(cx, cy);
+      bgCtx.rotate(fx.astroAngleB);
+      const rMid = rOuter * 0.88 * (1 + energy * 0.045);
+      bgCtx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.09 + energy * 0.24) * stageFade})`;
+      bgCtx.lineWidth = 1.1;
+      for (let i = 0; i < 4; i++) {
+        const a0 = (i * Math.PI) / 2 + 0.16;
+        const a1 = a0 + 0.92;
+        bgCtx.beginPath();
+        bgCtx.arc(0, 0, rMid, a0, a1);
+        bgCtx.stroke();
+      }
+      bgCtx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(0.32 + energy * 0.5) * stageFade})`;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        bgCtx.beginPath();
+        bgCtx.arc(Math.cos(a) * rMid, Math.sin(a) * rMid, i === 0 ? 3.2 : 2.1, 0, Math.PI * 2);
+        bgCtx.fill();
+      }
+      bgCtx.restore();
+
+      // Orbital motes stretching into comet streaks at peak velocity
+      if (!reduced && !fx.wizardActive) {
+        bgCtx.save();
+        bgCtx.translate(cx, cy);
+        for (const m of fx.ambientMotes) {
+          m.angle += dt * (m.speed + spinBoost * 3.2) * dir;
+          const rad = m.radius * (1 + energy * 0.14) + Math.sin(now * 0.0018 + m.phase) * 4;
+          const x = Math.cos(m.angle) * rad;
+          const y = Math.sin(m.angle) * rad;
+          const alpha = 0.14 + energy * 0.42;
+
+          if (spinBoost > 0.18) {
+            const tailAngle = m.angle - dir * Math.min(0.32, spinBoost * 0.22);
+            const tx = Math.cos(tailAngle) * rad;
+            const ty = Math.sin(tailAngle) * rad;
+            bgCtx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha * 0.75})`;
+            bgCtx.lineWidth = m.size * 0.9;
+            bgCtx.lineCap = 'round';
+            bgCtx.beginPath();
+            bgCtx.moveTo(tx, ty);
+            bgCtx.lineTo(x, y);
+            bgCtx.stroke();
+          } else {
+            bgCtx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+            bgCtx.beginPath();
+            bgCtx.arc(x, y, m.size, 0, Math.PI * 2);
+            bgCtx.fill();
+          }
+        }
+        bgCtx.restore();
+      }
+
+      // Dual staggered shockwave rings on lock-in
+      for (let i = fx.shockwaves.length - 1; i >= 0; i--) {
+        const sw = fx.shockwaves[i];
+        if (sw.delay > 0) {
+          sw.delay -= dt;
+          continue;
+        }
+        sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 6.5) + dt * 55;
+        const progress = Math.min(1, (sw.r - 54) / (sw.maxR - 54));
+        const a = sw.alpha * Math.pow(1 - progress, 1.8);
+        if (a <= 0.005 || sw.r >= sw.maxR) {
+          fx.shockwaves.splice(i, 1);
+          continue;
+        }
+        bgCtx.strokeStyle = `rgba(${sw.rgb[0]}, ${sw.rgb[1]}, ${sw.rgb[2]}, ${a})`;
+        bgCtx.lineWidth = sw.width * (1 - progress * 0.55);
+        bgCtx.beginPath();
+        bgCtx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        bgCtx.stroke();
+      }
+
+      // Foreground Celebration Confetti
+      fgCtx.clearRect(0, 0, fx.bgW, fx.bgH);
+      for (let i = fx.confetti.length - 1; i >= 0; i--) {
+        const p = fx.confetti[i];
+        p.wobble += dt * 7;
+        p.x += p.vx + Math.sin(p.wobble) * 0.35;
+        p.y += p.vy;
+        p.vx *= 0.945;
+        p.vy = p.vy * 0.95 + 0.085;
+        p.rot += p.vr;
+        p.life -= p.decay;
+
+        if (p.life <= 0) {
+          fx.confetti.splice(i, 1);
+          continue;
+        }
+
+        fgCtx.save();
+        fgCtx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.15));
+        fgCtx.translate(p.x, p.y);
+        fgCtx.rotate(p.rot);
+        fgCtx.fillStyle = p.color;
+
+        if (p.shape === 'dot') {
+          fgCtx.beginPath();
+          fgCtx.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
+          fgCtx.fill();
+        } else if (p.shape === 'star') {
+          drawStar(fgCtx, p.size * 0.85);
+        } else if (p.shape === 'diamond') {
+          fgCtx.beginPath();
+          fgCtx.moveTo(0, -p.size * 0.75);
+          fgCtx.lineTo(p.size * 0.55, 0);
+          fgCtx.lineTo(0, p.size * 0.75);
+          fgCtx.lineTo(-p.size * 0.55, 0);
+          fgCtx.closePath();
+          fgCtx.fill();
+        } else {
+          const w = p.size * 1.7;
+          const h = p.size * 0.62;
+          const rad = h / 2;
+          fgCtx.beginPath();
+          if (typeof fgCtx.roundRect === 'function') {
+            fgCtx.roundRect(-w / 2, -h / 2, w, h, rad);
+          } else {
+            fgCtx.rect(-w / 2, -h / 2, w, h);
+          }
+          fgCtx.fill();
+        }
+        fgCtx.restore();
+      }
+
+      rafId = requestAnimationFrame(renderFxLoop);
+    };
+
+    rafId = requestAnimationFrame(renderFxLoop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', syncCanvasSizes);
+    };
+  }, []);
+
+  // Cleanup active spin/reveal timers on unmount
   useEffect(() => {
     return () => {
-      if (shuffleTimerRef.current) window.clearTimeout(shuffleTimerRef.current);
-      if (rafParticlesRef.current) cancelAnimationFrame(rafParticlesRef.current);
+      if (spinRafRef.current) cancelAnimationFrame(spinRafRef.current);
+      if (revealTimeoutRef.current) window.clearTimeout(revealTimeoutRef.current);
     };
   }, []);
 
@@ -145,23 +663,34 @@ export function FocusView({
       setTimerSeconds((prev) => {
         if (prev <= 1) {
           setTimerRunning(false);
-          audioEngine.playRevealChord(soundOn);
+          audioEngine.playMagneticLockChime(soundOnRef.current);
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [timerRunning, soundOn]);
+  }, [timerRunning]);
+
+  // Cancel any in-flight spin cleanly
+  const cancelActiveSpin = useCallback(() => {
+    if (spinRafRef.current) {
+      cancelAnimationFrame(spinRafRef.current);
+      spinRafRef.current = null;
+    }
+    fxStateRef.current.isSpinning = false;
+    setIsSpinning(false);
+    setIsLocking(false);
+    if (ctaProgressRef.current) ctaProgressRef.current.style.transform = 'scaleX(0)';
+    if (ctaIconRef.current) ctaIconRef.current.style.transform = 'rotate(0deg)';
+  }, []);
 
   // Handle incoming target routed from Dashboard / Mistake Vault
   useEffect(() => {
     if (!incomingTarget) return;
     const { topic, isReCheck, autoStartWizard } = incomingTarget;
-    if (shuffleTimerRef.current) window.clearTimeout(shuffleTimerRef.current);
-    setIsShuffling(false);
-    setPreviewTopic(null);
-    setCurrentTopic(topic);
+    cancelActiveSpin();
+    selectRolledTopic(topic.themeKey, topic.id);
     setIsReCheckDrill(Boolean(isReCheck));
     setMathsPreFlightDone(false);
     setWritingPromptIdx(0);
@@ -172,203 +701,255 @@ export function FocusView({
     setCopiedPrompt(false);
     setShowPromptPreview(false);
     setWizardStep(autoStartWizard ? 1 : 0);
-    setIsLanding(true);
+    triggerCardRevealPulse();
     onClearIncomingTarget();
-  }, [incomingTarget, onClearIncomingTarget]);
+  }, [
+    incomingTarget,
+    cancelActiveSpin,
+    selectRolledTopic,
+    triggerCardRevealPulse,
+    onClearIncomingTarget,
+  ]);
 
-  // Canvas particle burst on reveal (exact physics from index.html)
-  const burstParticles = useCallback((themeKey: ThemeSubjectKey) => {
-    if (typeof window === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const canvas = confettiCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  // Direct DOM slot binding for zero-React-re-render 120fps spin
+  const bindDrumSlot = useCallback((slot: DrumSlotRefs, topic: RollableTopic) => {
+    if (slot.boundId === topic.id) return;
+    slot.boundId = topic.id;
+    const meta = SUBJECT_THEME_MAP[topic.themeKey] || SUBJECT_THEME_MAP.science;
+    if (slot.wm) slot.wm.innerHTML = SUBJECT_WATERMARK_SVG_STRINGS[topic.themeKey];
+    if (slot.icon) slot.icon.innerHTML = SUBJECT_ICON_SVG_STRINGS[topic.themeKey];
+    if (slot.subj) slot.subj.textContent = meta.short;
+    if (slot.chapter) slot.chapter.textContent = topic.chapter;
+    if (slot.title) slot.title.textContent = topic.title;
+    if (slot.summary) slot.summary.textContent = topic.summary;
+    if (slot.branch) slot.branch.textContent = topic.branch;
+    if (slot.duration) slot.duration.textContent = topic.duration;
+  }, []);
 
-    const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    canvas.height = Math.max(1, Math.round(rect.height * dpr));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Weighted smart picker: excludes already-rolled IDs in this 3-roll session!
+  const pickNextTopic = useCallback(
+    (excludeIds: string[]): RollableTopic => {
+      const pool = filteredPool;
+      const unmastered = pool.filter((t) => getDisplayStatus(t.id) !== 'mastered');
+      const baseSource = unmastered.length > 0 ? unmastered : pool;
 
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    const palette = (SUBJECT_THEME_MAP[themeKey] || SUBJECT_THEME_MAP.science).accentPalette;
+      const withoutRolled = baseSource.filter((t) => !excludeIds.includes(t.id));
+      const poolWithoutRolled = pool.filter((t) => !excludeIds.includes(t.id));
+      const candidates =
+        withoutRolled.length > 0
+          ? withoutRolled
+          : poolWithoutRolled.length > 0
+            ? poolWithoutRolled
+            : baseSource;
 
-    const particles: Particle[] = [];
-    const count = 28;
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
-      const speed = 2.4 + Math.random() * 4.2;
-      particles.push({
-        x: cx + Math.cos(angle) * 28,
-        y: cy + Math.sin(angle) * 22,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.1,
-        size: 3 + Math.random() * 3.8,
-        rotation: Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * 0.24,
-        color: palette[i % palette.length],
-        shape: i % 3 === 0 ? 'circle' : 'pill',
-        life: 1,
-      });
-    }
+      const withoutCurrent = currentTopic
+        ? candidates.filter((t) => t.id !== currentTopic.id)
+        : candidates;
+      const primary = withoutCurrent.length > 0 ? withoutCurrent : candidates;
 
-    if (rafParticlesRef.current) cancelAnimationFrame(rafParticlesRef.current);
-    const animate = () => {
-      ctx.clearRect(0, 0, rect.width, rect.height);
-      let alive = false;
-      for (const p of particles) {
-        if (p.life <= 0) continue;
-        alive = true;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vx *= 0.94;
-        p.vy = p.vy * 0.94 + 0.08;
-        p.rotation += p.vr;
-        p.life -= 0.024;
+      const nonRecent = primary.filter((t) => !recentIdsRef.current.slice(-4).includes(t.id));
+      const finalPool = nonRecent.length > 0 ? nonRecent : primary;
 
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, p.life);
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
-        ctx.fillStyle = p.color;
-        if (p.shape === 'circle') {
-          ctx.beginPath();
-          ctx.arc(0, 0, p.size * 0.55, 0, Math.PI * 2);
-          ctx.fill();
+      const chosen = finalPool[Math.floor(Math.random() * finalPool.length)];
+      recentIdsRef.current.push(chosen.id);
+      if (recentIdsRef.current.length > 12) recentIdsRef.current.shift();
+      return chosen;
+    },
+    [filteredPool, getDisplayStatus, currentTopic]
+  );
+
+  // Silky 60/120fps 3D Cylindrical Roller Animation
+  const launchKineticSpin = useCallback(
+    (direction: 1 | -1 = 1, extraMomentum = 0, ignoreLock = false) => {
+      if (fxStateRef.current.isSpinning || filteredPool.length === 0) return;
+      if (!ignoreLock && rollsUsed >= MAX_ROLLS) return;
+
+      setMenuOpen(false);
+      setFilterOpen(false);
+      setWizardStep(0);
+      setIsReCheckDrill(false);
+      setLastSavedResult(null);
+      setJsonInput('');
+      setJsonError(null);
+      setJsonWarnings([]);
+
+      const activeSubject = subjectTheme;
+      const excludeIds = ignoreLock ? [] : rollSession.rolledIds;
+      const targetTopic = pickNextTopic(excludeIds);
+
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        recordRolledTopic(activeSubject, targetTopic.id);
+        triggerCardRevealPulse();
+        audioEngine.playMagneticLockChime(soundOnRef.current);
+        return;
+      }
+
+      fxStateRef.current.isSpinning = true;
+      fxStateRef.current.direction = direction >= 0 ? 1 : -1;
+      setIsSpinning(true);
+      setIsLocking(false);
+      setJustRevealed(false);
+
+      // Build cylinder reel where index 0 is starting topic and index `totalCards` is exact target
+      const pool = filteredPool;
+      const startTopic = currentTopic ?? pool[Math.floor(Math.random() * pool.length)];
+      const totalCards = Math.round(17 + Math.min(7, extraMomentum * 6) + Math.random() * 3);
+      const reel: RollableTopic[] = new Array(totalCards + 6);
+
+      let prevId = startTopic.id;
+      for (let i = -3; i < totalCards + 3; i++) {
+        const arrIdx = i + 3;
+        if (i === 0) {
+          reel[arrIdx] = startTopic;
+          prevId = startTopic.id;
+        } else if (i === totalCards) {
+          reel[arrIdx] = targetTopic;
+          prevId = targetTopic.id;
         } else {
-          const w = p.size * 1.65;
-          const h = p.size * 0.7;
-          ctx.beginPath();
-          if (typeof ctx.roundRect === 'function') {
-            ctx.roundRect(-w / 2, -h / 2, w, h, h / 2);
-          } else {
-            ctx.rect(-w / 2, -h / 2, w, h);
+          let pick = pool[Math.floor(Math.random() * pool.length)];
+          if (pool.length > 2) {
+            let guard = 0;
+            while (
+              (pick.id === prevId || (i === totalCards - 1 && pick.id === targetTopic.id)) &&
+              guard < 10
+            ) {
+              pick = pool[Math.floor(Math.random() * pool.length)];
+              guard++;
+            }
           }
-          ctx.fill();
+          reel[arrIdx] = pick;
+          prevId = pick.id;
         }
-        ctx.restore();
       }
-      if (alive) {
-        rafParticlesRef.current = requestAnimationFrame(animate);
-      } else {
-        ctx.clearRect(0, 0, rect.width, rect.height);
-      }
-    };
-    rafParticlesRef.current = requestAnimationFrame(animate);
-  }, []);
 
-  // Spawn physical deck-flick card off top of deck
-  const spawnDeckFlick = useCallback((dir: 1 | -1) => {
-    const wrap = deckWrapRef.current;
-    if (!wrap) return;
-    const flick = document.createElement('div');
-    flick.className = 'deck-flick';
-    flick.style.setProperty('--flick-x', `${dir * 22}px`);
-    flick.style.setProperty('--flick-rot', `${dir * 7}deg`);
-    wrap.appendChild(flick);
-    window.setTimeout(() => flick.remove(), 340);
-  }, []);
+      const profile = buildSpinProfile(totalCards);
+      const durationMs = 2250 + Math.min(340, extraMomentum * 240);
+      const startTime = performance.now();
+      let lastCrossedIndex = 0;
+      let lockEffectsFired = false;
 
-  // Smart weighted selection: prioritize unmastered (recheck / weak / untouched) and avoid recent repeats
-  const pickNextTopic = useCallback((): RollableTopic => {
-    const pool = filteredPool;
-    const unmastered = pool.filter((t) => getDisplayStatus(t.id) !== 'mastered');
-    const source = unmastered.length > 0 ? unmastered : pool;
-    const withoutCurrent = currentTopic
-      ? source.filter((t) => t.id !== currentTopic.id)
-      : source;
-    const candidates = withoutCurrent.length > 0 ? withoutCurrent : source;
-    const nonRecent = candidates.filter((t) => !recentIdsRef.current.slice(-4).includes(t.id));
-    const finalPool = nonRecent.length > 0 ? nonRecent : candidates;
-    const chosen = finalPool[Math.floor(Math.random() * finalPool.length)];
-    recentIdsRef.current.push(chosen.id);
-    if (recentIdsRef.current.length > 12) recentIdsRef.current.shift();
-    return chosen;
-  }, [filteredPool, getDisplayStatus, currentTopic]);
+      // Reset slot cache so every slot binds cleanly
+      drumSlotsRef.current.forEach((slot) => {
+        slot.boundId = null;
+      });
+      audioEngine.playWindUp(soundOnRef.current);
 
-  // Kinetic decelerating shuffle animation (exact timing & feel from index.html)
-  const runRollAnimation = useCallback(() => {
-    if (isShuffling || filteredPool.length === 0) return;
-    setMenuOpen(false);
-    setFilterOpen(false);
-    setWizardStep(0);
-    setIsReCheckDrill(false);
-    setLastSavedResult(null);
-    setJsonInput('');
-    setJsonError(null);
-    setJsonWarnings([]);
+      const frame = (now: number) => {
+        const elapsed = now - startTime;
+        const u = Math.min(1, elapsed / durationMs);
+        const { pos, speedNorm } = profile.sample(u);
 
-    const target = pickNextTopic();
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        fxStateRef.current.energy = Math.max(
+          0.28,
+          Math.min(1, speedNorm * 1.18 + (u > 0.85 ? (0.55 * (1 - u)) / 0.15 : 0))
+        );
+        fxStateRef.current.spinVel = speedNorm;
 
-    if (reducedMotion) {
-      setCurrentTopic(target);
-      setPreviewTopic(null);
-      setIsLanding(true);
-      audioEngine.playRevealChord(soundOn);
-      return;
-    }
-
-    setIsShuffling(true);
-    setIsLanding(false);
-
-    let step = 0;
-    let lastPreviewId = currentTopic?.id ?? '';
-
-    const nextTick = () => {
-      if (step < SHUFFLE_SCHEDULE_MS.length) {
-        let preview = filteredPool[Math.floor(Math.random() * filteredPool.length)];
-        if (filteredPool.length > 1 && preview.id === lastPreviewId) {
-          preview = filteredPool[(filteredPool.indexOf(preview) + 1) % filteredPool.length];
+        // Live progress fill & rotating CTA icon synced directly to cylinder angle
+        if (ctaProgressRef.current) {
+          ctaProgressRef.current.style.transform = `scaleX(${Math.min(1, u * 1.06)})`;
         }
-        lastPreviewId = preview.id;
-        setPreviewTopic(preview);
-        audioEngine.playTick(step, SHUFFLE_SCHEDULE_MS.length, soundOn);
-
-        const deltaAngle = Math.max(12, 44 - step * 2.6);
-        setDialAngle((prev) => prev + deltaAngle);
-        setTickPhase(step % 2 === 0 ? 'up' : 'down');
-
-        if (step % 2 === 0 && step < SHUFFLE_SCHEDULE_MS.length - 1) {
-          spawnDeckFlick(step % 4 === 0 ? 1 : -1);
+        if (ctaIconRef.current) {
+          const iconAngle = pos * 90 * fxStateRef.current.direction;
+          ctaIconRef.current.style.transform = `rotate(${iconAngle}deg)`;
         }
 
-        const delay = SHUFFLE_SCHEDULE_MS[step];
-        step += 1;
-        shuffleTimerRef.current = window.setTimeout(nextTick, delay);
-      } else {
-        setPreviewTopic(null);
-        setCurrentTopic(target);
-        setTickPhase('none');
-        setIsShuffling(false);
-        setDialAngle((prev) => prev + 20);
-        setIsLanding(false);
-        requestAnimationFrame(() => {
-          setIsLanding(true);
-        });
-        audioEngine.playRevealChord(soundOn);
-        burstParticles(target.themeKey);
-      }
-    };
+        // Precision kalimba ratchet tick every time a card crosses dead center
+        const crossed = Math.round(pos);
+        if (crossed !== lastCrossedIndex && u > 0.1 && u < 0.85) {
+          lastCrossedIndex = crossed;
+          audioEngine.playRatchetTick(
+            Math.min(1, crossed / totalCards),
+            speedNorm,
+            soundOnRef.current
+          );
+        }
 
-    nextTick();
-  }, [isShuffling, filteredPool, pickNextTopic, soundOn, currentTopic, spawnDeckFlick, burstParticles]);
+        // Magnetic detent shockwave, confetti, and major-9th chime right as it locks in!
+        if (!lockEffectsFired && u >= 0.845) {
+          lockEffectsFired = true;
+          setIsLocking(true);
+          audioEngine.playMagneticLockChime(soundOnRef.current);
+          triggerShockwaveAndBurst(targetTopic.themeKey);
+        }
 
-  // Support PWA Quick-Roll shortcut (`/?quickroll=1`)
-  const handledQuickRollRef = useRef(0);
+        // Position all 5 curved 3D drum cards continuously
+        const baseIndex = Math.round(pos);
+        const frac = pos - baseIndex;
+        const blurPx = speedNorm > 0.28 ? ((speedNorm - 0.28) / 0.72) * 2.0 : 0;
+
+        for (let s = 0; s < DRUM_SLOTS.length; s++) {
+          const k = DRUM_SLOTS[s];
+          const slotNode = drumSlotsRef.current[s];
+          if (!slotNode?.el) continue;
+
+          const reelIdx = Math.max(0, Math.min(reel.length - 1, baseIndex + k + 3));
+          bindDrumSlot(slotNode, reel[reelIdx]);
+
+          const offset = (k - frac) * fxStateRef.current.direction;
+          const absOff = Math.abs(offset);
+
+          const angleDeg = offset * 33;
+          const rad = (angleDeg * Math.PI) / 180;
+          const y = Math.sin(rad) * 232;
+          const z = (Math.cos(rad) - 1) * 188;
+          const rotX = -angleDeg * 0.76;
+          const scale = Math.max(0.74, 1 - absOff * 0.088);
+          const opacity = Math.max(0, Math.min(1, 1 - Math.pow(absOff / 2.2, 1.85)));
+
+          slotNode.el.style.transform = `translate3d(0, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+          slotNode.el.style.opacity = opacity.toFixed(3);
+          slotNode.el.style.zIndex = String(Math.round(50 - absOff * 12));
+          slotNode.el.style.filter =
+            blurPx > 0.08 ? `blur(${(blurPx * (0.55 + absOff * 0.35)).toFixed(2)}px)` : 'none';
+          slotNode.el.style.setProperty('--tilt-glow', Math.min(0.85, absOff * 0.38).toFixed(2));
+          slotNode.el.classList.toggle('is-center-slot', absOff < 0.32);
+        }
+
+        if (u < 1) {
+          spinRafRef.current = requestAnimationFrame(frame);
+        } else {
+          spinRafRef.current = null;
+          fxStateRef.current.isSpinning = false;
+          recordRolledTopic(activeSubject, targetTopic.id);
+          setIsSpinning(false);
+          setIsLocking(false);
+          if (ctaProgressRef.current) ctaProgressRef.current.style.transform = 'scaleX(0)';
+          if (ctaIconRef.current) ctaIconRef.current.style.transform = 'rotate(0deg)';
+          triggerCardRevealPulse();
+        }
+      };
+
+      spinRafRef.current = requestAnimationFrame(frame);
+    },
+    [
+      filteredPool,
+      rollsUsed,
+      subjectTheme,
+      rollSession.rolledIds,
+      pickNextTopic,
+      currentTopic,
+      recordRolledTopic,
+      triggerCardRevealPulse,
+      triggerShockwaveAndBurst,
+      bindDrumSlot,
+    ]
+  );
+
+  // Support explicit one-time PWA Quick-Roll shortcut (`/?quickroll=1`), NEVER on tab switches
   useEffect(() => {
-    if (quickRollTrigger > handledQuickRollRef.current) {
-      handledQuickRollRef.current = quickRollTrigger;
-      const timer = window.setTimeout(() => runRollAnimation(), 180);
+    if (quickRollTrigger <= 0) return;
+    onConsumeQuickRoll();
+    if (rollsUsed < MAX_ROLLS) {
+      const timer = window.setTimeout(() => launchKineticSpin(1, 0.2), 180);
       return () => window.clearTimeout(timer);
     }
-  }, [quickRollTrigger, runRollAnimation]);
+  }, [quickRollTrigger, onConsumeQuickRoll, rollsUsed, launchKineticSpin]);
 
-  // Keyboard shortcuts (`R` to roll when on Roller screen, `Escape` to close popovers)
+  // Keyboard shortcuts (`R` to roll when unlocked & on Step 0, `Escape` to close popovers)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -384,31 +965,135 @@ export function FocusView({
         !menuOpen &&
         !filterOpen &&
         !pickerOpen &&
+        !rollsLocked &&
         e.key.toLowerCase() === 'r' &&
         !e.metaKey &&
         !e.ctrlKey
       ) {
         e.preventDefault();
-        runRollAnimation();
+        launchKineticSpin(1, 0.2);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen, filterOpen, pickerOpen, wizardStep, runRollAnimation]);
+  }, [menuOpen, filterOpen, pickerOpen, wizardStep, rollsLocked, launchKineticSpin]);
 
-  // Switching subject returns to Curiosity-First mystery card (no pre-reveal!)
+  // Tactile swipe / flick pointer handlers on resting card
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (isSpinning || menuOpen || filterOpen || wizardStep !== 0) return;
+    const card = topicCardRef.current;
+    if (!card) return;
+    pointerRef.current = {
+      active: true,
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      velocity: 0,
+      movedEnough: false,
+    };
+    card.style.transition = 'none';
+    try {
+      card.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointerId
+    }
+  };
+
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const ptr = pointerRef.current;
+    const card = topicCardRef.current;
+    if (!ptr.active || !card) return;
+
+    const dy = e.clientY - ptr.startY;
+    const now = performance.now();
+    const dt = Math.max(8, now - ptr.lastT);
+    ptr.velocity = (e.clientY - ptr.lastY) / dt;
+    ptr.lastY = e.clientY;
+    ptr.lastT = now;
+
+    if (Math.abs(dy) > 7) ptr.movedEnough = true;
+
+    if (rollsLocked) {
+      // Gentle locked rubber-band resistance (communicates 3/3 lock physically)
+      const rubberY = Math.max(-10, Math.min(10, dy * 0.12));
+      card.style.transform = `translate3d(0, ${rubberY.toFixed(1)}px, 0) scale(0.992)`;
+      return;
+    }
+
+    const dampedY = Math.max(-36, Math.min(36, dy * 0.34));
+    const tiltX = Math.max(-10, Math.min(10, -dampedY * 0.24));
+    card.style.transform = `translate3d(0, ${dampedY.toFixed(1)}px, 0) rotateX(${tiltX.toFixed(1)}deg) scale(0.985)`;
+  };
+
+  const handleCardPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const ptr = pointerRef.current;
+    const card = topicCardRef.current;
+    if (!ptr.active) return;
+    ptr.active = false;
+    if (card) {
+      card.style.transition = '';
+      card.style.transform = '';
+      try {
+        card.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (rollsLocked) return;
+
+    const dy = e.clientY - ptr.startY;
+    if (!ptr.movedEnough) {
+      launchKineticSpin(1, 0.12);
+    } else if (Math.abs(dy) > 18 || Math.abs(ptr.velocity) > 0.25) {
+      const dir: 1 | -1 = dy < 0 ? 1 : -1;
+      const momentum = Math.min(1.4, Math.abs(ptr.velocity) * 0.85);
+      launchKineticSpin(dir, momentum);
+    }
+  };
+
+  const handleCardPointerCancel = () => {
+    const ptr = pointerRef.current;
+    const card = topicCardRef.current;
+    if (!ptr.active) return;
+    ptr.active = false;
+    if (card) {
+      card.style.transition = '';
+      card.style.transform = '';
+    }
+  };
+
+  // Switch subject cleanly (each subject remembers its own persisted roll session!)
   const handleSelectSubject = (next: ThemeSubjectKey) => {
     setMenuOpen(false);
     setFilterOpen(false);
     if (next !== subjectTheme) {
+      cancelActiveSpin();
       onSubjectThemeChange(next);
-      setCurrentTopic(null);
-      setPreviewTopic(null);
       setWizardStep(0);
       setIsReCheckDrill(false);
-      setIsLanding(false);
-      audioEngine.playTick(6, 10, soundOn);
+      audioEngine.playRatchetTick(0.7, 0.2, soundOn);
     }
+  };
+
+  // Reset current subject's rolled picks back to 0/3 mystery card
+  const handleResetRolls = () => {
+    if (isSpinning) return;
+    resetFocusRolls(subjectTheme);
+    setWizardStep(0);
+    setIsReCheckDrill(false);
+    setJustRevealed(false);
+    audioEngine.playRatchetTick(0.25, 0.4, soundOn);
+  };
+
+  // Select one of the 3 rolled picks to focus on the main card
+  const handleSelectRolledSlot = (topic: RollableTopic) => {
+    if (isSpinning) return;
+    if (currentTopic?.id === topic.id) return;
+    selectRolledTopic(subjectTheme, topic.id);
+    setIsReCheckDrill(getDisplayStatus(topic.id) === 'recheck');
+    triggerCardRevealPulse();
+    audioEngine.playRatchetTick(0.78, 0.15, soundOn);
   };
 
   // Ripple helper
@@ -428,9 +1113,9 @@ export function FocusView({
     window.setTimeout(() => ripple.remove(), 540);
   };
 
-  // Start M100 Drill Wizard for landed topic
+  // Start M100 Drill Wizard for selected topic
   const startDrillWizard = () => {
-    if (!currentTopic) return;
+    if (!currentTopic || isSpinning) return;
     const status = getDisplayStatus(currentTopic.id);
     setIsReCheckDrill(status === 'recheck');
     setMathsPreFlightDone(false);
@@ -449,12 +1134,11 @@ export function FocusView({
     setJsonWarnings([]);
     setLastSavedResult(null);
     setWizardStep(1);
-    audioEngine.playTick(7, 10, soundOn);
+    audioEngine.playRatchetTick(0.85, 0.15, soundOn);
   };
 
-  const activeTopic = isShuffling ? previewTopic : currentTopic;
-  const activeProgress = activeTopic ? getProgress(activeTopic.id) : undefined;
-  const activeStatus = activeTopic ? getDisplayStatus(activeTopic.id) : 'untouched';
+  const activeProgress = currentTopic ? getProgress(currentTopic.id) : undefined;
+  const activeStatus = currentTopic ? getDisplayStatus(currentTopic.id) : 'untouched';
 
   const generatedPrompt = useMemo(() => {
     if (!currentTopic) return '';
@@ -470,10 +1154,9 @@ export function FocusView({
     try {
       await navigator.clipboard.writeText(generatedPrompt);
       setCopiedPrompt(true);
-      audioEngine.playTick(9, 10, soundOn);
+      audioEngine.playRatchetTick(0.95, 0.1, soundOn);
       window.setTimeout(() => setCopiedPrompt(false), 2400);
     } catch {
-      // Fallback textarea copy
       const ta = document.createElement('textarea');
       ta.value = generatedPrompt;
       document.body.appendChild(ta);
@@ -510,9 +1193,8 @@ export function FocusView({
     });
     setWizardStep(4);
     if (!outcome.streakIgnition) {
-      // If today's fire was already lit earlier, still reward with soft chime + burst
-      audioEngine.playRevealChord(soundOn);
-      burstParticles(currentTopic.themeKey);
+      audioEngine.playMagneticLockChime(soundOn);
+      triggerShockwaveAndBurst(currentTopic.themeKey);
     }
   };
 
@@ -523,7 +1205,6 @@ export function FocusView({
   ) => {
     updateSubFilters((prev) => {
       const nextGroup = { ...prev[group], [key]: !prev[group][key] };
-      // Prevent unchecking all boxes in a group
       if (!Object.values(nextGroup).some(Boolean)) return prev;
       return { ...prev, [group]: nextGroup };
     });
@@ -536,7 +1217,15 @@ export function FocusView({
   };
 
   return (
-    <>
+    <div
+      ref={focusShellRef}
+      className={`focus-shell ${isSpinning ? 'is-spinning' : ''} ${isLocking ? 'is-locking' : ''}`}
+    >
+      {/* Continuous Background Astrolabe + Vortex + Shockwaves */}
+      <canvas ref={bgCanvasRef} id="bg-fx-canvas" aria-hidden="true" />
+      {/* Foreground Multi-Shape Celebration Confetti */}
+      <canvas ref={fgCanvasRef} id="fg-fx-canvas" aria-hidden="true" />
+
       {/* Top Controls: Subject Dropdown + Sub-filter (⋮) + Manual List + Sound */}
       <section className="top-controls" aria-label="Subject selection and controls">
         <div className="dropdown-wrap">
@@ -545,7 +1234,7 @@ export function FocusView({
             className="dropdown-trigger"
             aria-haspopup="listbox"
             aria-expanded={menuOpen}
-            disabled={isShuffling}
+            disabled={isSpinning}
             onClick={() => {
               setFilterOpen(false);
               setMenuOpen((o) => !o);
@@ -634,6 +1323,7 @@ export function FocusView({
             aria-label={`Filter ${subjectMeta.label} branches`}
             aria-expanded={filterOpen}
             title="Sub-branch filters"
+            disabled={isSpinning}
             onClick={() => {
               setMenuOpen(false);
               setFilterOpen((o) => !o);
@@ -654,6 +1344,7 @@ export function FocusView({
           className="icon-btn"
           aria-label="Browse syllabus manually"
           title="Pick chapter manually"
+          disabled={isSpinning}
           onClick={() => {
             setMenuOpen(false);
             setFilterOpen(false);
@@ -680,7 +1371,7 @@ export function FocusView({
           onClick={() => {
             const next = !soundOn;
             toggleSound();
-            if (next) audioEngine.playTick(8, 10, true);
+            if (next) audioEngine.playRatchetTick(0.8, 0.15, true);
           }}
         >
           {soundOn ? (
@@ -849,49 +1540,122 @@ export function FocusView({
         />
       )}
 
-      {/* Centerpiece Stage */}
-      <section className="stage" aria-live="polite">
-        <canvas ref={confettiCanvasRef} id="confetti-canvas" aria-hidden="true" />
+      {/* Centerpiece 3D Kinetic Stage */}
+      <section
+        className={`stage ${wizardStep === 0 ? 'is-roller-stage' : 'is-wizard-stage'}`}
+        aria-live="polite"
+      >
+        {/* Magnetic Focal Brackets (glow during spin and pulse on lock-in) */}
+        {wizardStep === 0 && (
+          <div className="focal-brackets" aria-hidden="true">
+            <span className="focal-bracket-side left" />
+            <span className="focal-bracket-side right" />
+          </div>
+        )}
 
-        {/* Orbital Kinetic Dial */}
-        <div className="orbit-ring" aria-hidden="true">
-          <svg viewBox="0 0 312 312" fill="none">
-            <g className="orbit-dial" style={{ transform: `rotate(${dialAngle}deg)` }}>
-              <circle cx="156" cy="156" r="146" stroke="currentColor" strokeOpacity="0.16" strokeWidth="1.2" strokeDasharray="3 9" />
-              <circle cx="156" cy="156" r="134" stroke="currentColor" strokeOpacity="0.09" strokeWidth="1" />
-              <circle cx="156" cy="10" r="3.5" fill="currentColor" fillOpacity="0.55" />
-              <circle cx="302" cy="156" r="2.5" fill="currentColor" fillOpacity="0.35" />
-              <circle cx="156" cy="302" r="2.5" fill="currentColor" fillOpacity="0.35" />
-              <circle cx="10" cy="156" r="2.5" fill="currentColor" fillOpacity="0.35" />
-            </g>
-          </svg>
-        </div>
-
-        {/* Layered Deck + Active Card / Progressive Wizard */}
-        <div
-          ref={deckWrapRef}
-          className={`deck-wrap ${wizardStep > 0 ? 'is-wizard' : ''}`}
-        >
+        {/* Layered Deck + 5-Slot 3D Cylindrical Drum + Active Card / Progressive Wizard */}
+        <div className={`deck-wrap ${wizardStep > 0 ? 'is-wizard' : ''}`}>
           <div className="deck-ghost ghost-2" aria-hidden="true" />
           <div className="deck-ghost ghost-1" aria-hidden="true" />
 
-          {/* MODE A: ROLLER CARD (Step 0) */}
+          {/* 5-Slot 3D Cylindrical Roller Layer (active during spin at 60/120fps) */}
+          {wizardStep === 0 && (
+            <div className="drum-layer" aria-hidden="true">
+              {DRUM_SLOTS.map((slotKey, idx) => (
+                <div
+                  key={slotKey}
+                  className="study-card drum-card"
+                  ref={(el) => {
+                    drumSlotsRef.current[idx].el = el;
+                  }}
+                >
+                  <div
+                    className="card-watermark"
+                    ref={(el) => {
+                      drumSlotsRef.current[idx].wm = el;
+                    }}
+                  />
+                  <div className="card-top">
+                    <span className="card-subject-pill">
+                      <span
+                        style={{ display: 'inline-flex' }}
+                        ref={(el) => {
+                          drumSlotsRef.current[idx].icon = el;
+                        }}
+                      />
+                      <span
+                        ref={(el) => {
+                          drumSlotsRef.current[idx].subj = el;
+                        }}
+                      />
+                    </span>
+                  </div>
+                  <div className="card-body">
+                    <div
+                      className="topic-chapter-kicker"
+                      ref={(el) => {
+                        drumSlotsRef.current[idx].chapter = el;
+                      }}
+                    />
+                    <div
+                      className="topic-title"
+                      ref={(el) => {
+                        drumSlotsRef.current[idx].title = el;
+                      }}
+                    />
+                    <p
+                      className="topic-summary"
+                      ref={(el) => {
+                        drumSlotsRef.current[idx].summary = el;
+                      }}
+                    />
+                  </div>
+                  <div className="card-footer">
+                    <span className="footer-tag">
+                      <span className="footer-dot" />
+                      <span
+                        ref={(el) => {
+                          drumSlotsRef.current[idx].branch = el;
+                        }}
+                      />
+                    </span>
+                    <span
+                      className="footer-time"
+                      ref={(el) => {
+                        drumSlotsRef.current[idx].duration = el;
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* MODE A: RESTING ROLLER CARD (Step 0) */}
           {wizardStep === 0 && (
             <article
-              className={`topic-card is-clickable ${isShuffling ? 'is-cycling' : ''} ${
-                tickPhase === 'up' ? 'tick-up' : tickPhase === 'down' ? 'tick-down' : ''
-              } ${isLanding ? 'is-landing' : ''}`}
-              onClick={() => {
-                if (!isShuffling) runRollAnimation();
-              }}
-              title={activeTopic ? 'Tap to roll another target' : 'Tap to draw your next target'}
+              ref={topicCardRef}
+              className={`study-card topic-card ${justRevealed ? 'just-revealed' : ''} ${
+                rollsLocked ? 'is-locked-card' : ''
+              }`}
+              onPointerDown={handleCardPointerDown}
+              onPointerMove={handleCardPointerMove}
+              onPointerUp={handleCardPointerUp}
+              onPointerCancel={handleCardPointerCancel}
+              title={
+                rollsLocked
+                  ? '3/3 rolls used — pick one of your 3 rolled targets below or Reset'
+                  : currentTopic
+                    ? 'Swipe or tap card to roll next target'
+                    : 'Tap or swipe to draw your first target'
+              }
             >
               <div className="card-sheen" aria-hidden="true" />
               <div className="card-watermark" aria-hidden="true">
-                <SubjectWatermark themeKey={activeTopic ? activeTopic.themeKey : subjectTheme} />
+                <SubjectWatermark themeKey={currentTopic ? currentTopic.themeKey : subjectTheme} />
               </div>
 
-              {!activeTopic ? (
+              {!currentTopic ? (
                 /* CURIOSITY-FIRST MYSTERY IDLE CARD */
                 <>
                   <div className="card-top">
@@ -910,31 +1674,31 @@ export function FocusView({
                         border: '1px solid var(--border-subtle)',
                       }}
                     >
-                      M100 Engine
+                      0 / {MAX_ROLLS} Rolls
                     </span>
                   </div>
 
-                  <div className="card-body" style={{ textAlign: 'center', padding: '22px 6px' }}>
+                  <div className="card-body" style={{ textAlign: 'center', padding: '14px 4px' }}>
                     <div
                       style={{
-                        width: 58,
-                        height: 58,
-                        borderRadius: 20,
+                        width: 54,
+                        height: 54,
+                        borderRadius: 19,
                         background: 'var(--surface-pill)',
                         color: 'var(--accent)',
                         display: 'grid',
                         placeItems: 'center',
-                        margin: '0 auto 16px',
+                        margin: '0 auto 14px',
                         boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.65)',
                       }}
                     >
-                      <SubjectIcon themeKey={subjectTheme} size={26} />
+                      <SubjectIcon themeKey={subjectTheme} size={24} />
                     </div>
-                    <h1 className="topic-title" style={{ fontSize: 25 }}>
+                    <h1 className="topic-title" style={{ fontSize: 23.5 }}>
                       Ready for your next target?
                     </h1>
-                    <p className="topic-summary" style={{ marginTop: 10 }}>
-                      Tap to draw your next target from {filteredPool.length}{' '}
+                    <p className="topic-summary" style={{ marginTop: 8 }}>
+                      Swipe or tap to roll up to {MAX_ROLLS} targets from {filteredPool.length}{' '}
                       {subjectTheme === 'math' ? 'board chapters' : 'CBSE board items'}.
                     </p>
                   </div>
@@ -942,20 +1706,22 @@ export function FocusView({
                   <div className="card-footer">
                     <span className="footer-tag">
                       <span className="footer-dot" aria-hidden="true" />
-                      <span>{studiedCountInPool}/{filteredPool.length} mastered</span>
+                      <span>
+                        {studiedCountInPool}/{filteredPool.length} mastered
+                      </span>
                     </span>
                     <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                      Paper-first · 80%+ gate
+                      Pick 1 of 3 · M100
                     </span>
                   </div>
                 </>
               ) : (
-                /* LANDED / SHUFFLING TARGET CARD */
+                /* LANDED / SELECTED TARGET CARD */
                 <>
                   <div className="card-top">
                     <span className="card-subject-pill">
-                      <SubjectIcon themeKey={activeTopic.themeKey} size={14} />
-                      <span>{SUBJECT_THEME_MAP[activeTopic.themeKey].short}</span>
+                      <SubjectIcon themeKey={currentTopic.themeKey} size={14} />
+                      <span>{SUBJECT_THEME_MAP[currentTopic.themeKey].short}</span>
                     </span>
 
                     <span
@@ -990,33 +1756,32 @@ export function FocusView({
                   </div>
 
                   <div className="card-body">
-                    <div
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        letterSpacing: '0.04em',
-                        textTransform: 'uppercase',
-                        color: 'var(--ink-muted)',
-                        marginBottom: 6,
-                      }}
-                    >
-                      {activeTopic.chapter}
-                    </div>
-                    <h1 className="topic-title">{activeTopic.title}</h1>
-                    <p className="topic-summary">{activeTopic.summary}</p>
+                    <div className="topic-chapter-kicker">{currentTopic.chapter}</div>
+                    <h1 className="topic-title">{currentTopic.title}</h1>
+                    <p className="topic-summary">{currentTopic.summary}</p>
                   </div>
 
                   <div className="card-footer">
                     <span className="footer-tag">
                       <span className="footer-dot" aria-hidden="true" />
-                      <span>{activeTopic.branch}</span>
+                      <span>{currentTopic.branch}</span>
                     </span>
-                    <span className="footer-time" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <span className="footer-time">
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
                         <circle cx="12" cy="12" r="9" />
                         <path d="M12 7v5l3 2" />
                       </svg>
-                      <span>{activeTopic.duration}</span>
+                      <span>{currentTopic.duration}</span>
                     </span>
                   </div>
                 </>
@@ -1026,7 +1791,7 @@ export function FocusView({
 
           {/* MODE B: PROGRESSIVE STEP-BY-STEP M100 WIZARD (Steps 1-4) */}
           {wizardStep > 0 && currentTopic && (
-            <article className="topic-card" style={{ minHeight: 390, cursor: 'default' }}>
+            <article className="study-card topic-card is-wizard-card">
               <div className="card-watermark" aria-hidden="true">
                 <SubjectWatermark themeKey={currentTopic.themeKey} />
               </div>
@@ -1036,7 +1801,10 @@ export function FocusView({
                 <button
                   type="button"
                   onClick={() => {
-                    if (wizardStep === 1 || wizardStep === 4) {
+                    if (wizardStep === 4) {
+                      resetFocusRolls(subjectTheme);
+                      setWizardStep(0);
+                    } else if (wizardStep === 1) {
                       setWizardStep(0);
                     } else {
                       setWizardStep((s) => Math.max(1, s - 1) as WizardStep);
@@ -1071,29 +1839,84 @@ export function FocusView({
 
               {/* STEP 1: PREPARE / PAPER WARM-UP */}
               {wizardStep === 1 && (
-                <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between', gap: 14 }}>
+                <div
+                  style={{
+                    position: 'relative',
+                    zIndex: 2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flex: 1,
+                    justifyContent: 'space-between',
+                    gap: 14,
+                  }}
+                >
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      {isReCheckDrill ? '7-Day Retention Re-Check' : `${currentTopic.subject} · ${currentTopic.branch}`}
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: 'var(--ink-muted)',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                      }}
+                    >
+                      {isReCheckDrill
+                        ? '7-Day Retention Re-Check'
+                        : `${currentTopic.subject} · ${currentTopic.branch}`}
                     </div>
-                    <h2 className="font-display" style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.18, marginTop: 4, color: 'var(--ink-primary)' }}>
+                    <h2
+                      className="font-display"
+                      style={{
+                        fontSize: 22,
+                        fontWeight: 600,
+                        lineHeight: 1.18,
+                        marginTop: 4,
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
                       {currentTopic.title}
                     </h2>
 
-                    {/* Subject-specific Step 1 preparation UI */}
                     {isReCheckDrill ? (
-                      <div style={{ marginTop: 12, padding: '11px 12px', borderRadius: 15, background: 'var(--due-bg)', color: 'var(--due-ink)', fontSize: 12.5, fontWeight: 600, lineHeight: 1.45 }}>
-                        2 sharp board-level recall questions. Score 80%+ to refresh mastery, or demote back to Weak for tomorrow.
+                      <div
+                        style={{
+                          marginTop: 12,
+                          padding: '11px 12px',
+                          borderRadius: 15,
+                          background: 'var(--due-bg)',
+                          color: 'var(--due-ink)',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        2 sharp board-level recall questions. Score 80%+ to refresh mastery, or
+                        demote back to Weak for tomorrow.
                       </div>
                     ) : currentTopic.mathsChapter ? (
-                      /* MATHS MANDATORY 10-VARIATION PRE-FLIGHT */
                       <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={{ padding: '11px 12px', borderRadius: 15, background: 'var(--surface-tint)', border: '1px solid var(--border-subtle)', fontSize: 12.5, color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                          <strong style={{ color: 'var(--ink-primary)' }}>Paper Pre-Flight:</strong> Practice at least <strong>10 sample-paper variations</strong> of this chapter on physical paper before taking the AI board stress-test.
+                        <div
+                          style={{
+                            padding: '11px 12px',
+                            borderRadius: 15,
+                            background: 'var(--surface-tint)',
+                            border: '1px solid var(--border-subtle)',
+                            fontSize: 12.5,
+                            color: 'var(--ink-secondary)',
+                            lineHeight: 1.45,
+                          }}
+                        >
+                          <strong style={{ color: 'var(--ink-primary)' }}>Paper Pre-Flight:</strong>{' '}
+                          Practice at least <strong>10 sample-paper variations</strong> of this
+                          chapter on physical paper before taking the AI board stress-test.
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                           {currentTopic.mathsChapter.keyArchetypes.slice(0, 3).map((arch, idx) => (
-                            <span key={idx} className="tag-chip is-branch" style={{ whiteSpace: 'normal', lineHeight: 1.3 }}>
+                            <span
+                              key={idx}
+                              className="tag-chip is-branch"
+                              style={{ whiteSpace: 'normal', lineHeight: 1.3 }}
+                            >
                               {arch}
                             </span>
                           ))}
@@ -1105,8 +1928,12 @@ export function FocusView({
                             gap: 10,
                             padding: '10px 12px',
                             borderRadius: 14,
-                            border: `1.5px solid ${mathsPreFlightDone ? 'var(--accent)' : 'var(--border-subtle)'}`,
-                            background: mathsPreFlightDone ? 'var(--surface-pill)' : 'var(--screen-bg)',
+                            border: `1.5px solid ${
+                              mathsPreFlightDone ? 'var(--accent)' : 'var(--border-subtle)'
+                            }`,
+                            background: mathsPreFlightDone
+                              ? 'var(--surface-pill)'
+                              : 'var(--screen-bg)',
                             cursor: 'pointer',
                             fontSize: 13,
                             fontWeight: 700,
@@ -1123,7 +1950,6 @@ export function FocusView({
                         </label>
                       </div>
                     ) : currentTopic.litItem ? (
-                      /* LITERATURE 0/5 WRITTEN COUNTER */
                       <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <p style={{ fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.48 }}>
                           {currentTopic.litItem.book} · {currentTopic.litItem.author}
@@ -1140,10 +1966,20 @@ export function FocusView({
                           }}
                         >
                           <div>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: 'var(--ink-muted)',
+                                textTransform: 'uppercase',
+                              }}
+                            >
                               Written Board Answers
                             </div>
-                            <div className="font-display tabular-nums" style={{ fontSize: 19, fontWeight: 700, color: 'var(--accent)' }}>
+                            <div
+                              className="font-display tabular-nums"
+                              style={{ fontSize: 19, fontWeight: 700, color: 'var(--accent)' }}
+                            >
                               {getProgress(currentTopic.id)?.writtenAnswersCount ?? 0} / 5 written
                             </div>
                           </div>
@@ -1185,7 +2021,6 @@ export function FocusView({
                         </div>
                       </div>
                     ) : currentTopic.writingItem ? (
-                      /* WRITING PROMPT ROULETTE */
                       <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span className="tag-chip is-branch">
@@ -1205,18 +2040,42 @@ export function FocusView({
                             </button>
                           )}
                         </div>
-                        <div style={{ padding: '11px 12px', borderRadius: 15, background: 'var(--surface-tint)', border: '1px solid var(--border-subtle)', fontSize: 13, color: 'var(--ink-primary)', lineHeight: 1.5, fontWeight: 500 }}>
-                          {currentTopic.writingItem.samplePrompts[writingPromptIdx % currentTopic.writingItem.samplePrompts.length]}
+                        <div
+                          style={{
+                            padding: '11px 12px',
+                            borderRadius: 15,
+                            background: 'var(--surface-tint)',
+                            border: '1px solid var(--border-subtle)',
+                            fontSize: 13,
+                            color: 'var(--ink-primary)',
+                            lineHeight: 1.5,
+                            fontWeight: 500,
+                          }}
+                        >
+                          {
+                            currentTopic.writingItem.samplePrompts[
+                              writingPromptIdx % currentTopic.writingItem.samplePrompts.length
+                            ]
+                          }
                         </div>
                       </div>
                     ) : currentTopic.grammarItem ? (
-                      /* GRAMMAR RULE UNIT */
-                      <div style={{ marginTop: 12, padding: '11px 12px', borderRadius: 15, background: 'var(--surface-tint)', border: '1px solid var(--border-subtle)', fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                      <div
+                        style={{
+                          marginTop: 12,
+                          padding: '11px 12px',
+                          borderRadius: 15,
+                          background: 'var(--surface-tint)',
+                          border: '1px solid var(--border-subtle)',
+                          fontSize: 13,
+                          color: 'var(--ink-secondary)',
+                          lineHeight: 1.5,
+                        }}
+                      >
                         <strong style={{ color: 'var(--ink-primary)' }}>Rule Focus:</strong>{' '}
                         {currentTopic.grammarItem.ruleFocus}
                       </div>
                     ) : (
-                      /* SCIENCE / SST / IT: NCERT FOCUS + OPTIONAL COLLAPSIBLE 25-MIN TIMER */
                       <div style={{ marginTop: 11, display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <p style={{ fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
                           {currentTopic.itUnit
@@ -1224,7 +2083,6 @@ export function FocusView({
                             : currentTopic.summary}
                         </p>
 
-                        {/* Collapsible 25-min Study Timer Pill */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                           <button
                             type="button"
@@ -1244,7 +2102,16 @@ export function FocusView({
                               fontFamily: 'var(--font-ui)',
                             }}
                           >
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                            <svg
+                              width="13"
+                              height="13"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
                               <circle cx="12" cy="12" r="9" />
                               <path d="M12 7v5l3 2" />
                             </svg>
@@ -1291,13 +2158,15 @@ export function FocusView({
 
                   <button
                     type="button"
-                    className="cta-btn"
-                    disabled={Boolean(currentTopic.mathsChapter && !isReCheckDrill && !mathsPreFlightDone)}
+                    className="cta-btn is-hard-disabled"
+                    disabled={Boolean(
+                      currentTopic.mathsChapter && !isReCheckDrill && !mathsPreFlightDone
+                    )}
                     onClick={(e) => {
                       spawnRipple(e);
                       setTimerRunning(false);
                       setWizardStep(2);
-                      audioEngine.playTick(8, 10, soundOn);
+                      audioEngine.playRatchetTick(0.85, 0.15, soundOn);
                     }}
                   >
                     {currentTopic.mathsChapter && !isReCheckDrill
@@ -1311,12 +2180,37 @@ export function FocusView({
 
               {/* STEP 2: COPY CBSE EXAMINER PROMPT */}
               {wizardStep === 2 && (
-                <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between', gap: 14 }}>
+                <div
+                  style={{
+                    position: 'relative',
+                    zIndex: 2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flex: 1,
+                    justifyContent: 'space-between',
+                    gap: 14,
+                  }}
+                >
                   <div>
-                    <h2 className="font-display" style={{ fontSize: 23, fontWeight: 600, lineHeight: 1.18, color: 'var(--ink-primary)' }}>
+                    <h2
+                      className="font-display"
+                      style={{
+                        fontSize: 23,
+                        fontWeight: 600,
+                        lineHeight: 1.18,
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
                       Run the CBSE Board Examiner
                     </h2>
-                    <p style={{ marginTop: 8, fontSize: 13.5, color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                    <p
+                      style={{
+                        marginTop: 8,
+                        fontSize: 13.5,
+                        color: 'var(--ink-secondary)',
+                        lineHeight: 1.5,
+                      }}
+                    >
                       Solve on paper &amp; complete the 80–100% loop in Gemini/ChatGPT.
                     </p>
 
@@ -1331,14 +2225,32 @@ export function FocusView({
                       >
                         {copiedPrompt ? (
                           <>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <svg
+                              width="18"
+                              height="18"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
                               <path d="M20 6 9 17l-5-5" />
                             </svg>
                             <span>Copied</span>
                           </>
                         ) : (
                           <>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                            <svg
+                              width="18"
+                              height="18"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
                               <rect x="9" y="9" width="13" height="13" rx="2" />
                               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
                             </svg>
@@ -1387,7 +2299,7 @@ export function FocusView({
                     style={{ width: '100%', height: 50 }}
                     onClick={() => {
                       setWizardStep(3);
-                      audioEngine.playTick(8, 10, soundOn);
+                      audioEngine.playRatchetTick(0.85, 0.15, soundOn);
                     }}
                   >
                     I Have the Result JSON →
@@ -1397,10 +2309,30 @@ export function FocusView({
 
               {/* STEP 3: LOCK IN RESULT JSON */}
               {wizardStep === 3 && (
-                <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between', gap: 12 }}>
+                <div
+                  style={{
+                    position: 'relative',
+                    zIndex: 2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flex: 1,
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-                      <h2 className="font-display" style={{ fontSize: 21, fontWeight: 600, color: 'var(--ink-primary)' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <h2
+                        className="font-display"
+                        style={{ fontSize: 21, fontWeight: 600, color: 'var(--ink-primary)' }}
+                      >
                         Lock In Result JSON
                       </h2>
                       <div style={{ display: 'flex', gap: 10 }}>
@@ -1420,14 +2352,18 @@ export function FocusView({
                         setJsonInput(e.target.value);
                         if (jsonError) setJsonError(null);
                       }}
-                      placeholder={'Paste the ```json { "schema": "academia.result.v1", ... } ``` block from Gemini or ChatGPT...'}
+                      placeholder={
+                        'Paste the ```json { "schema": "academia.result.v1", ... } ``` block from Gemini or ChatGPT...'
+                      }
                       rows={7}
                       className="font-mono"
                       style={{
                         width: '100%',
                         padding: 12,
                         borderRadius: 16,
-                        border: `1.5px solid ${jsonError ? 'var(--weak-ink)' : 'var(--border-subtle)'}`,
+                        border: `1.5px solid ${
+                          jsonError ? 'var(--weak-ink)' : 'var(--border-subtle)'
+                        }`,
                         background: 'var(--screen-bg)',
                         color: 'var(--ink-primary)',
                         fontSize: 11.5,
@@ -1470,9 +2406,26 @@ export function FocusView({
 
               {/* STEP 4: COMPLETION SCORE CARD */}
               {wizardStep === 4 && lastSavedResult && (
-                <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between', gap: 14 }}>
+                <div
+                  style={{
+                    position: 'relative',
+                    zIndex: 2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flex: 1,
+                    justifyContent: 'space-between',
+                    gap: 14,
+                  }}
+                >
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
                       <span
                         className="tier-pill"
                         style={{
@@ -1499,12 +2452,21 @@ export function FocusView({
                       )}
                     </div>
 
-                    <h2 className="font-display" style={{ fontSize: 22, fontWeight: 600, marginTop: 8, lineHeight: 1.18 }}>
+                    <h2
+                      className="font-display"
+                      style={{ fontSize: 22, fontWeight: 600, marginTop: 8, lineHeight: 1.18 }}
+                    >
                       {currentTopic.title}
                     </h2>
 
-                    {/* Knowledge vs Presentation Pillar Score Card */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginTop: 14 }}>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: 9,
+                        marginTop: 14,
+                      }}
+                    >
                       <div className="pillar-card">
                         <div className="pillar-head">
                           <span className="pillar-name">Knowledge</span>
@@ -1545,7 +2507,17 @@ export function FocusView({
                       </div>
                     </div>
 
-                    <p style={{ marginTop: 12, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-tint)', fontSize: 12.5, lineHeight: 1.48, color: 'var(--ink-secondary)' }}>
+                    <p
+                      style={{
+                        marginTop: 12,
+                        padding: '10px 12px',
+                        borderRadius: 14,
+                        background: 'var(--surface-tint)',
+                        fontSize: 12.5,
+                        lineHeight: 1.48,
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
                       <strong style={{ color: 'var(--ink-primary)' }}>Examiner Note:</strong>{' '}
                       {lastSavedResult.result.examinerNote}
                     </p>
@@ -1562,10 +2534,12 @@ export function FocusView({
                     className="cta-btn"
                     onClick={(e) => {
                       spawnRipple(e);
-                      runRollAnimation();
+                      resetFocusRolls(subjectTheme);
+                      setWizardStep(0);
+                      launchKineticSpin(1, 0.25, true);
                     }}
                   >
-                    Roll Next Target
+                    Start Fresh Roll (1/3)
                   </button>
                 </div>
               )}
@@ -1574,22 +2548,153 @@ export function FocusView({
         </div>
       </section>
 
+      {/* Persisted 3-Slot Roll Tray (Pick 1 of 3 + Reset) */}
+      {wizardStep === 0 && rollsUsed > 0 && (
+        <section className="roll-tray" aria-label="Rolled topics selector">
+          <div className="roll-tray-head">
+            <div className={`roll-tray-status ${rollsLocked ? 'is-locked' : ''}`}>
+              <span className="roll-count-pill">
+                {rollsLocked && (
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="11" width="18" height="11" rx="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                )}
+                <span>
+                  {rollsUsed}/{MAX_ROLLS}
+                </span>
+              </span>
+              <span>
+                {rollsLocked
+                  ? 'Locked · pick 1 target to start M100'
+                  : `${MAX_ROLLS - rollsUsed} roll${MAX_ROLLS - rollsUsed === 1 ? '' : 's'} left · tap to switch`}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="roll-reset-btn"
+              disabled={isSpinning}
+              onClick={handleResetRolls}
+              title="Reset rolled picks back to 0/3"
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+              <span>Reset</span>
+            </button>
+          </div>
+
+          <div className="roll-tray-grid" role="radiogroup" aria-label="Choose 1 of 3 rolled topics">
+            {[0, 1, 2].map((slotIdx) => {
+              const slotTopic = rolledTopics[slotIdx];
+              const isSelected = Boolean(slotTopic && currentTopic?.id === slotTopic.id);
+
+              if (!slotTopic) {
+                return (
+                  <button
+                    key={slotIdx}
+                    type="button"
+                    className="roll-slot is-empty"
+                    disabled={isSpinning || rollsLocked}
+                    onClick={() => launchKineticSpin(1, 0.2)}
+                    title={`Roll pick ${slotIdx + 1} of ${MAX_ROLLS}`}
+                  >
+                    <span className="roll-slot-empty-label">+ Roll {slotIdx + 1}</span>
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  key={slotTopic.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={isSpinning}
+                  className={`roll-slot is-filled ${isSelected ? 'is-selected' : ''}`}
+                  onClick={() => handleSelectRolledSlot(slotTopic)}
+                  title={`Select: ${slotTopic.title}`}
+                >
+                  <div className="roll-slot-top">
+                    <span className="roll-slot-num">{slotIdx + 1}</span>
+                    <span className="roll-slot-branch">{slotTopic.branch}</span>
+                  </div>
+                  <span className="roll-slot-title">{slotTopic.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Bottom Action Dock (Only visible on Roller mode, Step 0) */}
       {wizardStep === 0 && (
         <footer className="bottom-dock">
           <div className="cta-row">
-            {!currentTopic || isShuffling ? (
+            {isSpinning ? (
+              <button type="button" className="cta-btn" disabled>
+                <span ref={ctaProgressRef} className="cta-progress" aria-hidden="true" />
+                <span ref={ctaIconRef} className="cta-icon" aria-hidden="true">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M16 16h5v5" />
+                  </svg>
+                </span>
+                <span className="cta-label-text">Rolling...</span>
+              </button>
+            ) : !currentTopic ? (
               <button
                 type="button"
                 className="cta-btn"
-                disabled={isShuffling}
                 onClick={(e) => {
                   spawnRipple(e);
-                  runRollAnimation();
+                  launchKineticSpin(1, 0.25);
                 }}
               >
                 <span className="cta-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22" />
                     <path d="m18 2 4 4-4 4" />
                     <path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2" />
@@ -1597,18 +2702,44 @@ export function FocusView({
                     <path d="m18 14 4 4-4 4" />
                   </svg>
                 </span>
-                <span>{isShuffling ? 'Shuffling...' : subjectMeta.rollLabel}</span>
+                <span className="cta-label-text">
+                  {subjectMeta.rollLabel} (1/{MAX_ROLLS})
+                </span>
               </button>
             ) : (
               <>
-                <button
-                  type="button"
-                  className="cta-ghost-btn"
-                  onClick={runRollAnimation}
-                  title="Roll another topic"
-                >
-                  Re-roll
-                </button>
+                {!rollsLocked && (
+                  <button
+                    type="button"
+                    className="cta-ghost-btn"
+                    onClick={(e) => {
+                      spawnRipple(e);
+                      launchKineticSpin(1, 0.25);
+                    }}
+                    title={`Roll pick ${rollsUsed + 1} of ${MAX_ROLLS}`}
+                  >
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                      <path d="M3 3v5h5" />
+                      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                      <path d="M16 16h5v5" />
+                    </svg>
+                    <span>
+                      Roll {rollsUsed + 1}/{MAX_ROLLS}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="cta-btn"
@@ -1617,7 +2748,7 @@ export function FocusView({
                     startDrillWizard();
                   }}
                 >
-                  <span>Start M100 Drill →</span>
+                  <span className="cta-label-text">Start M100 Drill →</span>
                 </button>
               </>
             )}
@@ -1645,14 +2776,13 @@ export function FocusView({
         subjectTheme={subjectTheme}
         onClose={() => setPickerOpen(false)}
         onSelectTopic={(topic) => {
-          setCurrentTopic(topic);
+          selectRolledTopic(subjectTheme, topic.id);
           setWizardStep(0);
           setIsReCheckDrill(getDisplayStatus(topic.id) === 'recheck');
-          setIsLanding(false);
-          requestAnimationFrame(() => setIsLanding(true));
-          audioEngine.playRevealChord(soundOn);
+          triggerCardRevealPulse();
+          audioEngine.playMagneticLockChime(soundOn);
         }}
       />
-    </>
+    </div>
   );
 }

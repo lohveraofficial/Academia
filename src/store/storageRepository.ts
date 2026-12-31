@@ -1,7 +1,50 @@
-import type { AcademiaState, StreakState, SubjectSubFilters } from '../types/academia';
+import type {
+  AcademiaState,
+  FocusRollSession,
+  StreakState,
+  SubjectSubFilters,
+  ThemeSubjectKey,
+} from '../types/academia';
 
 const STORAGE_KEY_V2 = 'academia_m100_v2';
 const LEGACY_KEY_V1 = 'academia_m100_v1';
+
+const VALID_THEME_KEYS: ThemeSubjectKey[] = [
+  'all',
+  'science',
+  'sst',
+  'math',
+  'english',
+  'hindi',
+  'it',
+];
+
+export function normalizeFocusRolls(
+  rawRolls: Partial<Record<ThemeSubjectKey, FocusRollSession>> | undefined
+): Partial<Record<ThemeSubjectKey, FocusRollSession>> {
+  if (!rawRolls || typeof rawRolls !== 'object') return {};
+  const cleaned: Partial<Record<ThemeSubjectKey, FocusRollSession>> = {};
+  for (const key of VALID_THEME_KEYS) {
+    const entry = rawRolls[key];
+    if (!entry || typeof entry !== 'object') continue;
+    const uniqueIds: string[] = [];
+    if (Array.isArray(entry.rolledIds)) {
+      for (const id of entry.rolledIds) {
+        if (typeof id === 'string' && id && !uniqueIds.includes(id) && uniqueIds.length < 3) {
+          uniqueIds.push(id);
+        }
+      }
+    }
+    const selectedId =
+      typeof entry.selectedId === 'string' && entry.selectedId
+        ? entry.selectedId
+        : uniqueIds[uniqueIds.length - 1] ?? null;
+    if (uniqueIds.length > 0 || selectedId) {
+      cleaned[key] = { rolledIds: uniqueIds, selectedId };
+    }
+  }
+  return cleaned;
+}
 
 export interface AcademiaRepository {
   load: (fallbackFactory: () => AcademiaState) => AcademiaState;
@@ -96,6 +139,11 @@ function normalizeState(
       })
     : fallback.streak;
 
+  const focusSubject: ThemeSubjectKey =
+    raw.focusSubject && VALID_THEME_KEYS.includes(raw.focusSubject)
+      ? raw.focusSubject
+      : fallback.focusSubject;
+
   return {
     version: 2,
     progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : fallback.progress,
@@ -107,6 +155,8 @@ function normalizeState(
       subFilters: mergedFilters,
     },
     simulateSevenDays: Boolean(raw.simulateSevenDays),
+    focusSubject,
+    focusRolls: normalizeFocusRolls(raw.focusRolls),
   };
 }
 

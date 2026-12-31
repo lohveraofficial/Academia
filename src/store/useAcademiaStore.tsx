@@ -7,12 +7,14 @@ import {
   getLocalDateStr,
   isStreakLitToday,
   localAcademiaRepository,
+  normalizeFocusRolls,
   reconcileStreakWithToday,
 } from './storageRepository';
 import type {
   AcademiaResultV1,
   AcademiaState,
   DisplayStatus,
+  FocusRollSession,
   ItemProgress,
   MistakeVaultEntry,
   ResultLogEntry,
@@ -475,6 +477,8 @@ function buildSeedState(): AcademiaState {
       subFilters: createDefaultSubFilters(),
     },
     simulateSevenDays: false,
+    focusSubject: 'science',
+    focusRolls: {},
   };
 }
 
@@ -490,6 +494,8 @@ function buildEmptyState(): AcademiaState {
       subFilters: createDefaultSubFilters(),
     },
     simulateSevenDays: false,
+    focusSubject: 'science',
+    focusRolls: {},
   };
 }
 
@@ -533,6 +539,11 @@ interface AcademiaContextValue {
   updateSubFilters: (updater: (prev: SubjectSubFilters) => SubjectSubFilters) => void;
   toggleSimulateSevenDays: () => void;
   adjustLitWrittenCount: (itemId: string, delta: number) => void;
+  setFocusSubject: (next: ThemeSubjectKey) => void;
+  getFocusRollSession: (themeKey: ThemeSubjectKey) => FocusRollSession;
+  recordRolledTopic: (themeKey: ThemeSubjectKey, topicId: string) => void;
+  selectRolledTopic: (themeKey: ThemeSubjectKey, topicId: string | null) => void;
+  resetFocusRolls: (themeKey: ThemeSubjectKey) => void;
   exportBackupJson: () => string;
   importBackupJson: (raw: string) => { ok: boolean; error?: string };
   resetAllProgress: (mode: 'empty' | 'seed') => void;
@@ -860,6 +871,68 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const setFocusSubject = useCallback((next: ThemeSubjectKey) => {
+    setState((prev) => (prev.focusSubject === next ? prev : { ...prev, focusSubject: next }));
+  }, []);
+
+  const getFocusRollSession = useCallback(
+    (themeKey: ThemeSubjectKey): FocusRollSession => {
+      const existing = state.focusRolls[themeKey];
+      if (!existing) return { rolledIds: [], selectedId: null };
+      return existing;
+    },
+    [state.focusRolls]
+  );
+
+  const recordRolledTopic = useCallback((themeKey: ThemeSubjectKey, topicId: string) => {
+    setState((prev) => {
+      const current = prev.focusRolls[themeKey] ?? { rolledIds: [], selectedId: null };
+      const nextRolled = current.rolledIds.includes(topicId)
+        ? current.rolledIds
+        : current.rolledIds.length < 3
+          ? [...current.rolledIds, topicId]
+          : current.rolledIds;
+      return {
+        ...prev,
+        focusRolls: {
+          ...prev.focusRolls,
+          [themeKey]: {
+            rolledIds: nextRolled,
+            selectedId: topicId,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const selectRolledTopic = useCallback((themeKey: ThemeSubjectKey, topicId: string | null) => {
+    setState((prev) => {
+      const current = prev.focusRolls[themeKey] ?? { rolledIds: [], selectedId: null };
+      return {
+        ...prev,
+        focusRolls: {
+          ...prev.focusRolls,
+          [themeKey]: {
+            rolledIds: current.rolledIds,
+            selectedId: topicId,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const resetFocusRolls = useCallback((themeKey: ThemeSubjectKey) => {
+    setState((prev) => {
+      if (!prev.focusRolls[themeKey]) return prev;
+      const nextRolls = { ...prev.focusRolls };
+      delete nextRolls[themeKey];
+      return {
+        ...prev,
+        focusRolls: nextRolls,
+      };
+    });
+  }, []);
+
   const exportBackupJson = useCallback(() => {
     return JSON.stringify(
       {
@@ -911,6 +984,8 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
           },
         },
         simulateSevenDays: Boolean(candidate.simulateSevenDays),
+        focusSubject: candidate.focusSubject ?? 'science',
+        focusRolls: normalizeFocusRolls(candidate.focusRolls),
       });
       return { ok: true };
     } catch (err) {
@@ -944,6 +1019,11 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
       updateSubFilters,
       toggleSimulateSevenDays,
       adjustLitWrittenCount,
+      setFocusSubject,
+      getFocusRollSession,
+      recordRolledTopic,
+      selectRolledTopic,
+      resetFocusRolls,
       exportBackupJson,
       importBackupJson,
       resetAllProgress,
@@ -966,6 +1046,11 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
       updateSubFilters,
       toggleSimulateSevenDays,
       adjustLitWrittenCount,
+      setFocusSubject,
+      getFocusRollSession,
+      recordRolledTopic,
+      selectRolledTopic,
+      resetFocusRolls,
       exportBackupJson,
       importBackupJson,
       resetAllProgress,

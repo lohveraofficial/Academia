@@ -1,5 +1,7 @@
 // Web Audio Synthesizers preserved verbatim from index.html & new streak.html
 
+const PENTATONIC = [329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
+
 class AcademiaAudioEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -27,6 +29,93 @@ class AcademiaAudioEngine {
       }
     }
     return this.ctx;
+  }
+
+  /** Soft rising sine wind-up before cylinder launch */
+  playWindUp(soundOn: boolean): void {
+    const ac = this.ensureContext(soundOn);
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(175, now);
+    osc.frequency.exponentialRampToValueAtTime(310, now + 0.16);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.045, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
+    osc.connect(gain).connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  /** Rising pentatonic kalimba ratchet tick on each card crossing */
+  playRatchetTick(progress: number, speedNorm: number, soundOn: boolean): void {
+    const ac = this.ensureContext(soundOn);
+    if (!ac) return;
+    const now = ac.currentTime;
+    const idx = Math.min(
+      PENTATONIC.length - 1,
+      Math.max(0, Math.floor(progress * PENTATONIC.length))
+    );
+    const baseFreq = PENTATONIC[idx] * (0.97 + Math.random() * 0.05);
+
+    const osc = ac.createOscillator();
+    const overtone = ac.createOscillator();
+    const gain = ac.createGain();
+
+    osc.type = 'triangle';
+    overtone.type = 'sine';
+    osc.frequency.setValueAtTime(baseFreq * 1.15, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.52, now + 0.036);
+    overtone.frequency.setValueAtTime(baseFreq * 2.2, now);
+    overtone.frequency.exponentialRampToValueAtTime(baseFreq * 1.1, now + 0.025);
+
+    const peak = 0.032 + (1 - Math.min(1, speedNorm)) * 0.042;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.052);
+
+    osc.connect(gain);
+    overtone.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 0.06);
+    overtone.stop(now + 0.06);
+  }
+
+  /** Low tactile detent thump + lush major-9th harmonic bloom */
+  playMagneticLockChime(soundOn: boolean): void {
+    const ac = this.ensureContext(soundOn);
+    if (!ac) return;
+    const now = ac.currentTime;
+
+    const thump = ac.createOscillator();
+    const thumpGain = ac.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(128, now);
+    thump.frequency.exponentialRampToValueAtTime(48, now + 0.095);
+    thumpGain.gain.setValueAtTime(0.11, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    thump.connect(thumpGain).connect(ac.destination);
+    thump.start(now);
+    thump.stop(now + 0.12);
+
+    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+    notes.forEach((freq, i) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      const t0 = now + 0.015 + i * 0.034;
+      osc.type = i < 3 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.0008, t0);
+      gain.gain.linearRampToValueAtTime(i < 3 ? 0.045 : 0.022, t0 + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.62);
+      osc.connect(gain).connect(ac.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.66);
+    });
   }
 
   /** Woodblock shuffle tick from index.html */

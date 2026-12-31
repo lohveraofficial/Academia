@@ -193,6 +193,11 @@ export interface AcademiaPreferences {
   subFilters: SubjectSubFilters;
 }
 
+export interface FocusRollSession {
+  rolledIds: string[]; // up to 3 rolled topic IDs persisted across tab switches/reloads
+  selectedId: string | null; // currently focused card (from rolledIds or manual pick)
+}
+
 export interface AcademiaState {
   version: 2;
   progress: Record<string, ItemProgress>;
@@ -201,6 +206,8 @@ export interface AcademiaState {
   streak: StreakState;
   preferences: AcademiaPreferences;
   simulateSevenDays: boolean;
+  focusSubject: ThemeSubjectKey;
+  focusRolls: Partial<Record<ThemeSubjectKey, FocusRollSession>>;
 }
 
 export interface RollableTopic {
