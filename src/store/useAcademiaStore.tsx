@@ -1,23 +1,26 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { getItemMetaById } from '../data/syllabus';
+import { getTopicsBySubjectTheme } from '../data/rollablePool';
 import {
-  ALL_SCIENCE_SST_SUBTOPICS,
-  getAllTrackedItems,
-  getItemMetaById,
-  IT_UNITS,
-  LANGUAGE_LITERATURE,
-  MATHS_CHAPTERS,
-} from '../data/syllabus';
+  createDefaultStreak,
+  createDefaultSubFilters,
+  getLocalDateStr,
+  isStreakLitToday,
+  localAcademiaRepository,
+  reconcileStreakWithToday,
+} from './storageRepository';
 import type {
   AcademiaResultV1,
   AcademiaState,
   DisplayStatus,
   ItemProgress,
   MistakeVaultEntry,
-  NextDrillTarget,
   ResultLogEntry,
+  StreakIgnitionEvent,
+  SubjectSubFilters,
+  ThemeSubjectKey,
 } from '../types/academia';
 
-const STORAGE_KEY = 'academia_m100_v1';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 function daysAgoIso(days: number): string {
@@ -26,7 +29,7 @@ function daysAgoIso(days: number): string {
 
 function buildSeedState(): AcademiaState {
   const progress: Record<string, ItemProgress> = {
-    // Science — mix of mastered, weak, and 8-day-old mastered (Re-Check due!)
+    // Science — mix of mastered, weak, and 8+ day old mastered (Re-Check due!)
     'sci-ch1-01': {
       itemId: 'sci-ch1-01',
       status: 'mastered',
@@ -66,7 +69,7 @@ function buildSeedState(): AcademiaState {
       bestScore: 92,
       lastScore: 92,
       attempts: 1,
-      lastTestedAt: daysAgoIso(0.2),
+      lastTestedAt: daysAgoIso(1.2),
       lastKnowledgePercent: 96,
       lastPresentationPercent: 88,
       lastExaminerNote: 'Always write conc. H2SO4 and 443 K above the dehydration arrow.',
@@ -88,7 +91,7 @@ function buildSeedState(): AcademiaState {
       bestScore: 64,
       lastScore: 64,
       attempts: 2,
-      lastTestedAt: daysAgoIso(0.5),
+      lastTestedAt: daysAgoIso(1.5),
       lastKnowledgePercent: 70,
       lastPresentationPercent: 58,
       lastExaminerNote: 'Re-practice refractive index ratio direction (n21 = v1/v2) and arrow heads on ray diagrams.',
@@ -99,7 +102,7 @@ function buildSeedState(): AcademiaState {
       bestScore: 72,
       lastScore: 72,
       attempts: 2,
-      lastTestedAt: daysAgoIso(1.2),
+      lastTestedAt: daysAgoIso(2.2),
       lastKnowledgePercent: 76,
       lastPresentationPercent: 68,
       lastExaminerNote: 'Do not forget volume stays constant when a wire is stretched to 2L (A becomes A/2, R becomes 4R).',
@@ -123,7 +126,7 @@ function buildSeedState(): AcademiaState {
       bestScore: 90,
       lastScore: 90,
       attempts: 1,
-      lastTestedAt: daysAgoIso(0.6),
+      lastTestedAt: daysAgoIso(1.6),
       lastKnowledgePercent: 92,
       lastPresentationPercent: 88,
       lastExaminerNote: 'Crisp timeline of Lahore 1929 -> 11 demands -> Dandi March.',
@@ -162,7 +165,7 @@ function buildSeedState(): AcademiaState {
       lastExaminerNote: 'Strong SHG explanation; mention collateral-free loans explicitly.',
     },
 
-    // Maths (14 chapters)
+    // Maths
     'math-ch01': {
       itemId: 'math-ch01',
       status: 'mastered',
@@ -191,7 +194,7 @@ function buildSeedState(): AcademiaState {
       bestScore: 88,
       lastScore: 88,
       attempts: 2,
-      lastTestedAt: daysAgoIso(0.4),
+      lastTestedAt: daysAgoIso(1.4),
       lastKnowledgePercent: 92,
       lastPresentationPercent: 84,
       lastExaminerNote: 'Always write discriminant formula D = b² - 4ac before substitution.',
@@ -323,7 +326,7 @@ function buildSeedState(): AcademiaState {
       subject: 'Science',
       category: 'presentation',
       text: 'Misread "INCORRECT statement" negation in Assertion-Reason Q2 and omitted arrow heads on emergent ray.',
-      loggedAt: daysAgoIso(0.5),
+      loggedAt: daysAgoIso(1.5),
       fixed: false,
     },
     {
@@ -333,7 +336,7 @@ function buildSeedState(): AcademiaState {
       subject: 'Science',
       category: 'conceptual',
       text: 'Inverted relative refractive index ratio n21 as v2/v1 instead of v1/v2.',
-      loggedAt: daysAgoIso(0.5),
+      loggedAt: daysAgoIso(1.5),
       fixed: false,
     },
     {
@@ -353,7 +356,7 @@ function buildSeedState(): AcademiaState {
       subject: 'Maths',
       category: 'presentation',
       text: 'Skipped writing discriminant formula D = b² - 4ac before substituting a, b, c values (-0.5 step mark).',
-      loggedAt: daysAgoIso(0.4),
+      loggedAt: daysAgoIso(1.4),
       fixed: false,
     },
     {
@@ -393,7 +396,7 @@ function buildSeedState(): AcademiaState {
       subject: 'Science',
       category: 'conceptual',
       text: 'Treated wire stretching to 2L as R becoming 2R instead of 4R (forgot constant volume halves cross-section area A).',
-      loggedAt: daysAgoIso(1.2),
+      loggedAt: daysAgoIso(2.2),
       fixed: false,
     },
   ];
@@ -409,7 +412,7 @@ function buildSeedState(): AcademiaState {
       status: 'mastered',
       pillarScores: { knowledgePercent: 96, presentationPercent: 88 },
       examinerNote: 'Always write conc. H2SO4 and 443 K above the dehydration arrow.',
-      loggedAt: daysAgoIso(0.2),
+      loggedAt: daysAgoIso(1.2),
     },
     {
       id: 'log-seed-02',
@@ -421,7 +424,7 @@ function buildSeedState(): AcademiaState {
       status: 'mastered',
       pillarScores: { knowledgePercent: 92, presentationPercent: 84 },
       examinerNote: 'Always write discriminant formula D = b² - 4ac before substitution.',
-      loggedAt: daysAgoIso(0.4),
+      loggedAt: daysAgoIso(1.4),
     },
     {
       id: 'log-seed-03',
@@ -433,7 +436,7 @@ function buildSeedState(): AcademiaState {
       status: 'weak',
       pillarScores: { knowledgePercent: 70, presentationPercent: 58 },
       examinerNote: 'Re-practice refractive index ratio direction (n21 = v1/v2) and arrow heads on ray diagrams.',
-      loggedAt: daysAgoIso(0.5),
+      loggedAt: daysAgoIso(1.5),
     },
     {
       id: 'log-seed-04',
@@ -445,7 +448,7 @@ function buildSeedState(): AcademiaState {
       status: 'mastered',
       pillarScores: { knowledgePercent: 92, presentationPercent: 88 },
       examinerNote: 'Crisp timeline of Lahore 1929 -> 11 demands -> Dandi March.',
-      loggedAt: daysAgoIso(0.6),
+      loggedAt: daysAgoIso(1.6),
     },
     {
       id: 'log-seed-05',
@@ -462,42 +465,54 @@ function buildSeedState(): AcademiaState {
   ];
 
   return {
-    version: 1,
+    version: 2,
     progress,
     mistakes,
     logs,
+    streak: createDefaultStreak(true),
+    preferences: {
+      soundOn: true,
+      subFilters: createDefaultSubFilters(),
+    },
     simulateSevenDays: false,
   };
 }
 
 function buildEmptyState(): AcademiaState {
   return {
-    version: 1,
+    version: 2,
     progress: {},
     mistakes: [],
     logs: [],
+    streak: createDefaultStreak(false),
+    preferences: {
+      soundOn: true,
+      subFilters: createDefaultSubFilters(),
+    },
     simulateSevenDays: false,
   };
 }
 
-function loadInitialState(): AcademiaState {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return buildSeedState();
-    const parsed = JSON.parse(raw) as Partial<AcademiaState>;
-    if (!parsed || typeof parsed !== 'object' || !parsed.progress) {
-      return buildSeedState();
-    }
-    return {
-      version: 1,
-      progress: parsed.progress ?? {},
-      mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
-      logs: Array.isArray(parsed.logs) ? parsed.logs : [],
-      simulateSevenDays: Boolean(parsed.simulateSevenDays),
-    };
-  } catch {
-    return buildSeedState();
-  }
+export interface SubjectReadinessMetrics {
+  total: number;
+  revised: number; // strong mastered (not due)
+  weak: number;
+  due: number; // 7+ day recheck due
+  attention: number; // weak + due
+  unrevised: number;
+  left: number; // total - revised
+  readiness: number; // 0..100
+  tier: {
+    cls: 'is-ready' | 'is-track' | 'is-focus';
+    label: 'Exam Ready' | 'On Track' | 'Needs Focus';
+    short: 'Ready' | 'Track' | 'Focus';
+  };
+}
+
+export interface PillarAverages {
+  knowledgeAvg: number | null;
+  presentationAvg: number | null;
+  sampleCount: number;
 }
 
 interface AcademiaContextValue {
@@ -505,29 +520,38 @@ interface AcademiaContextValue {
   getProgress: (itemId: string) => ItemProgress | undefined;
   getDisplayStatus: (itemId: string) => DisplayStatus;
   isReCheckDue: (itemId: string) => boolean;
-  ingestResult: (result: AcademiaResultV1) => { itemLabel: string; newMistakesCount: number };
+  computeSubjectMetrics: (themeKey: ThemeSubjectKey) => SubjectReadinessMetrics;
+  computePillarAverages: (themeKey: ThemeSubjectKey) => PillarAverages;
+  ingestResult: (result: AcademiaResultV1) => {
+    itemLabel: string;
+    newMistakesCount: number;
+    streakIgnition: StreakIgnitionEvent | null;
+  };
   toggleMistakeFixed: (mistakeId: string) => void;
-  toggleForceReCheck: (itemId: string) => void;
+  setMistakeFixed: (mistakeId: string, fixed: boolean) => void;
+  toggleSound: () => void;
+  updateSubFilters: (updater: (prev: SubjectSubFilters) => SubjectSubFilters) => void;
   toggleSimulateSevenDays: () => void;
   adjustLitWrittenCount: (itemId: string, delta: number) => void;
   exportBackupJson: () => string;
   importBackupJson: (raw: string) => { ok: boolean; error?: string };
   resetAllProgress: (mode: 'empty' | 'seed') => void;
-  getHighestPriorityDrill: () => NextDrillTarget;
+  todayStreakLit: boolean;
   recheckQueueIds: string[];
+  pendingIgnition: StreakIgnitionEvent | null;
+  clearPendingIgnition: () => void;
 }
 
 const AcademiaContext = createContext<AcademiaContextValue | null>(null);
 
 export function AcademiaProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AcademiaState>(() => loadInitialState());
+  const [state, setState] = useState<AcademiaState>(() =>
+    localAcademiaRepository.load(buildSeedState)
+  );
+  const [pendingIgnition, setPendingIgnition] = useState<StreakIgnitionEvent | null>(null);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore quota errors on private browsing
-    }
+    localAcademiaRepository.save(state);
   }, [state]);
 
   const getProgress = useCallback(
@@ -568,92 +592,199 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
       });
   }, [state.progress, isReCheckDue]);
 
-  const ingestResult = useCallback((result: AcademiaResultV1) => {
-    const meta = getItemMetaById(result.itemId);
-    const itemLabel = meta?.label ?? `${result.subject} · ${result.itemId}`;
-    const nowIso = new Date().toISOString();
-    let newMistakesCount = 0;
+  const computeSubjectMetrics = useCallback(
+    (themeKey: ThemeSubjectKey): SubjectReadinessMetrics => {
+      const items = getTopicsBySubjectTheme(themeKey);
+      const total = items.length;
+      let revised = 0;
+      let weak = 0;
+      let due = 0;
 
-    setState((prev) => {
-      const existing = prev.progress[result.itemId];
-      const nextWritten =
-        result.mode === 'lit_alignment'
-          ? Math.min(5, (existing?.writtenAnswersCount ?? 0) + 1)
-          : existing?.writtenAnswersCount;
+      for (const item of items) {
+        const st = getDisplayStatus(item.id);
+        if (st === 'mastered') revised += 1;
+        else if (st === 'weak') weak += 1;
+        else if (st === 'recheck') due += 1;
+      }
 
-      const updatedProgress: ItemProgress = {
-        itemId: result.itemId,
-        status: result.status,
-        bestScore: Math.max(existing?.bestScore ?? 0, result.scorePercent),
-        lastScore: result.scorePercent,
-        attempts: (existing?.attempts ?? 0) + result.attemptCount,
-        lastTestedAt: nowIso,
-        lastKnowledgePercent: result.pillarScores.knowledgePercent,
-        lastPresentationPercent: result.pillarScores.presentationPercent,
-        lastExaminerNote: result.examinerNote,
-        writtenAnswersCount: nextWritten,
-        forcedReCheck: false,
+      const attention = weak + due;
+      const unrevised = Math.max(0, total - revised - attention);
+      const left = total - revised;
+      const readiness = total ? Math.round(((revised + attention * 0.4) / total) * 100) : 0;
+
+      let tier: SubjectReadinessMetrics['tier'] = {
+        cls: 'is-focus',
+        label: 'Needs Focus',
+        short: 'Focus',
       };
+      if (readiness >= 75) {
+        tier = { cls: 'is-ready', label: 'Exam Ready', short: 'Ready' };
+      } else if (readiness >= 50) {
+        tier = { cls: 'is-track', label: 'On Track', short: 'Track' };
+      }
 
-      const incomingMistakes: MistakeVaultEntry[] = [];
-      const addMistakes = (
-        list: string[],
-        category: MistakeVaultEntry['category']
-      ) => {
-        for (const text of list) {
-          const duplicateOpen = prev.mistakes.some(
-            (m) =>
-              !m.fixed &&
-              m.itemId === result.itemId &&
-              m.category === category &&
-              m.text.toLowerCase() === text.toLowerCase()
-          );
-          if (!duplicateOpen) {
-            incomingMistakes.push({
-              id: `mk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              itemId: result.itemId,
-              itemLabel,
-              subject: result.subject,
-              category,
-              text,
-              loggedAt: nowIso,
-              fixed: false,
-            });
-          }
+      return { total, revised, left, weak, due, attention, unrevised, readiness, tier };
+    },
+    [getDisplayStatus]
+  );
+
+  const computePillarAverages = useCallback(
+    (themeKey: ThemeSubjectKey): PillarAverages => {
+      const items = getTopicsBySubjectTheme(themeKey);
+      let kSum = 0;
+      let pSum = 0;
+      let count = 0;
+      for (const item of items) {
+        const prog = state.progress[item.id];
+        if (
+          prog &&
+          typeof prog.lastKnowledgePercent === 'number' &&
+          typeof prog.lastPresentationPercent === 'number'
+        ) {
+          kSum += prog.lastKnowledgePercent;
+          pSum += prog.lastPresentationPercent;
+          count += 1;
         }
-      };
-
-      addMistakes(result.conceptualGaps, 'conceptual');
-      addMistakes(result.missedKeywords, 'keyword');
-      addMistakes(result.presentationTraps, 'presentation');
-      newMistakesCount = incomingMistakes.length;
-
-      const newLog: ResultLogEntry = {
-        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        itemId: result.itemId,
-        itemLabel,
-        subject: result.subject,
-        mode: result.mode,
-        scorePercent: result.scorePercent,
-        status: result.status,
-        pillarScores: result.pillarScores,
-        examinerNote: result.examinerNote,
-        loggedAt: nowIso,
-      };
-
+      }
+      if (count === 0) {
+        return { knowledgeAvg: null, presentationAvg: null, sampleCount: 0 };
+      }
       return {
-        ...prev,
-        progress: {
-          ...prev.progress,
-          [result.itemId]: updatedProgress,
-        },
-        mistakes: [...incomingMistakes, ...prev.mistakes],
-        logs: [newLog, ...prev.logs].slice(0, 60),
+        knowledgeAvg: Math.round(kSum / count),
+        presentationAvg: Math.round(pSum / count),
+        sampleCount: count,
       };
-    });
+    },
+    [state.progress]
+  );
 
-    return { itemLabel, newMistakesCount };
-  }, []);
+  const todayStreakLit = useMemo(() => isStreakLitToday(state.streak), [state.streak]);
+
+  const ingestResult = useCallback(
+    (result: AcademiaResultV1) => {
+      const meta = getItemMetaById(result.itemId);
+      const itemLabel = meta?.label ?? `${result.subject} · ${result.itemId}`;
+      const nowIso = new Date().toISOString();
+      const todayStr = getLocalDateStr(0);
+
+      // Compute streak ignition deterministically from current state snapshot
+      const reconciled = reconcileStreakWithToday(state.streak);
+      const alreadyLitToday = isStreakLitToday(reconciled);
+      let streakIgnition: StreakIgnitionEvent | null = null;
+      if (!alreadyLitToday) {
+        streakIgnition = {
+          fromDay: reconciled.current,
+          toDay: reconciled.current + 1,
+          isPreview: false,
+        };
+      }
+
+      let newMistakesCount = 0;
+
+      setState((prev) => {
+        const existing = prev.progress[result.itemId];
+        const nextWritten =
+          result.mode === 'lit_alignment'
+            ? Math.min(5, (existing?.writtenAnswersCount ?? 0) + 1)
+            : existing?.writtenAnswersCount;
+
+        const updatedProgress: ItemProgress = {
+          itemId: result.itemId,
+          status: result.status,
+          bestScore: Math.max(existing?.bestScore ?? 0, result.scorePercent),
+          lastScore: result.scorePercent,
+          attempts: (existing?.attempts ?? 0) + result.attemptCount,
+          lastTestedAt: nowIso,
+          lastKnowledgePercent: result.pillarScores.knowledgePercent,
+          lastPresentationPercent: result.pillarScores.presentationPercent,
+          lastExaminerNote: result.examinerNote,
+          writtenAnswersCount: nextWritten,
+          forcedReCheck: false,
+        };
+
+        const incomingMistakes: MistakeVaultEntry[] = [];
+        const addMistakes = (
+          list: string[],
+          category: MistakeVaultEntry['category']
+        ) => {
+          for (const text of list) {
+            const duplicateOpen = prev.mistakes.some(
+              (m) =>
+                !m.fixed &&
+                m.itemId === result.itemId &&
+                m.category === category &&
+                m.text.toLowerCase() === text.toLowerCase()
+            );
+            if (!duplicateOpen) {
+              incomingMistakes.push({
+                id: `mk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                itemId: result.itemId,
+                itemLabel,
+                subject: result.subject,
+                category,
+                text,
+                loggedAt: nowIso,
+                fixed: false,
+              });
+            }
+          }
+        };
+
+        addMistakes(result.conceptualGaps, 'conceptual');
+        addMistakes(result.missedKeywords, 'keyword');
+        addMistakes(result.presentationTraps, 'presentation');
+        newMistakesCount = incomingMistakes.length;
+
+        const newLog: ResultLogEntry = {
+          id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          itemId: result.itemId,
+          itemLabel,
+          subject: result.subject,
+          mode: result.mode,
+          scorePercent: result.scorePercent,
+          status: result.status,
+          pillarScores: result.pillarScores,
+          examinerNote: result.examinerNote,
+          loggedAt: nowIso,
+        };
+
+        // Update daily streak if not yet lit today
+        const prevStreak = reconcileStreakWithToday(prev.streak);
+        let nextStreak = prevStreak;
+        if (!isStreakLitToday(prevStreak)) {
+          const nextCount = prevStreak.current + 1;
+          const nextDates = prevStreak.completedDates.includes(todayStr)
+            ? prevStreak.completedDates
+            : [...prevStreak.completedDates, todayStr];
+          nextStreak = {
+            current: nextCount,
+            best: Math.max(prevStreak.best, nextCount),
+            totalDays: prevStreak.totalDays + 1,
+            lastCompletedDate: todayStr,
+            completedDates: nextDates,
+          };
+        }
+
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            [result.itemId]: updatedProgress,
+          },
+          mistakes: [...incomingMistakes, ...prev.mistakes],
+          logs: [newLog, ...prev.logs].slice(0, 80),
+          streak: nextStreak,
+        };
+      });
+
+      if (streakIgnition) {
+        setPendingIgnition(streakIgnition);
+      }
+
+      return { itemLabel, newMistakesCount, streakIgnition };
+    },
+    [state.streak]
+  );
 
   const toggleMistakeFixed = useCallback((mistakeId: string) => {
     setState((prev) => ({
@@ -664,22 +795,37 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const toggleForceReCheck = useCallback((itemId: string) => {
-    setState((prev) => {
-      const current = prev.progress[itemId];
-      if (!current || current.status !== 'mastered') return prev;
-      return {
-        ...prev,
-        progress: {
-          ...prev.progress,
-          [itemId]: {
-            ...current,
-            forcedReCheck: !current.forcedReCheck,
-          },
-        },
-      };
-    });
+  const setMistakeFixed = useCallback((mistakeId: string, fixed: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      mistakes: prev.mistakes.map((m) =>
+        m.id === mistakeId ? { ...m, fixed } : m
+      ),
+    }));
   }, []);
+
+  const toggleSound = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      preferences: {
+        ...prev.preferences,
+        soundOn: !prev.preferences.soundOn,
+      },
+    }));
+  }, []);
+
+  const updateSubFilters = useCallback(
+    (updater: (prev: SubjectSubFilters) => SubjectSubFilters) => {
+      setState((prev) => ({
+        ...prev,
+        preferences: {
+          ...prev.preferences,
+          subFilters: updater(prev.preferences.subFilters),
+        },
+      }));
+    },
+    []
+  );
 
   const toggleSimulateSevenDays = useCallback(() => {
     setState((prev) => ({
@@ -728,16 +874,42 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
 
   const importBackupJson = useCallback((raw: string): { ok: boolean; error?: string } => {
     try {
-      const parsed = JSON.parse(raw) as { state?: AcademiaState } & Partial<AcademiaState>;
+      const parsed = JSON.parse(raw) as { state?: Partial<AcademiaState> } & Partial<AcademiaState>;
       const candidate = parsed.state ?? parsed;
       if (!candidate || typeof candidate !== 'object' || typeof candidate.progress !== 'object') {
         return { ok: false, error: 'Backup file does not contain a valid Academia state object.' };
       }
+      const fallback = buildEmptyState();
+      const defaultFilters = createDefaultSubFilters();
       setState({
-        version: 1,
+        version: 2,
         progress: candidate.progress ?? {},
         mistakes: Array.isArray(candidate.mistakes) ? candidate.mistakes : [],
         logs: Array.isArray(candidate.logs) ? candidate.logs : [],
+        streak: candidate.streak
+          ? reconcileStreakWithToday({
+              current: Math.max(0, candidate.streak.current ?? 0),
+              best: Math.max(candidate.streak.current ?? 0, candidate.streak.best ?? 0),
+              totalDays: Math.max(candidate.streak.current ?? 0, candidate.streak.totalDays ?? 0),
+              lastCompletedDate: candidate.streak.lastCompletedDate ?? null,
+              completedDates: Array.isArray(candidate.streak.completedDates)
+                ? candidate.streak.completedDates
+                : [],
+            })
+          : fallback.streak,
+        preferences: {
+          soundOn:
+            typeof candidate.preferences?.soundOn === 'boolean'
+              ? candidate.preferences.soundOn
+              : true,
+          subFilters: {
+            science: { ...defaultFilters.science, ...(candidate.preferences?.subFilters?.science ?? {}) },
+            sst: { ...defaultFilters.sst, ...(candidate.preferences?.subFilters?.sst ?? {}) },
+            english: { ...defaultFilters.english, ...(candidate.preferences?.subFilters?.english ?? {}) },
+            hindi: { ...defaultFilters.hindi, ...(candidate.preferences?.subFilters?.hindi ?? {}) },
+            it: { ...defaultFilters.it, ...(candidate.preferences?.subFilters?.it ?? {}) },
+          },
+        },
         simulateSevenDays: Boolean(candidate.simulateSevenDays),
       });
       return { ok: true };
@@ -753,72 +925,9 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
     setState(mode === 'seed' ? buildSeedState() : buildEmptyState());
   }, []);
 
-  const getHighestPriorityDrill = useCallback((): NextDrillTarget => {
-    // 1. Re-Check Due (highest priority to prevent forgetting)
-    if (recheckQueueIds.length > 0) {
-      const id = recheckQueueIds[0];
-      const meta = getItemMetaById(id);
-      if (meta) {
-        return {
-          tab: 'vault',
-          itemId: id,
-          reason: 'recheck',
-          label: meta.label,
-          subject: meta.subject,
-        };
-      }
-    }
-
-    // 2. Weak items (lowest score first)
-    const weakEntries = Object.values(state.progress)
-      .filter((p) => p.status === 'weak')
-      .sort((a, b) => a.lastScore - b.lastScore);
-
-    for (const w of weakEntries) {
-      const meta = getItemMetaById(w.itemId);
-      if (meta) {
-        return {
-          tab: meta.tab,
-          itemId: meta.id,
-          reason: 'weak',
-          label: meta.label,
-          subject: meta.subject,
-        };
-      }
-    }
-
-    // 3. Untouched Science/SST -> Maths -> IT -> Languages
-    const orderedPools = [
-      ...ALL_SCIENCE_SST_SUBTOPICS.map((s) => s.id),
-      ...MATHS_CHAPTERS.map((m) => m.id),
-      ...IT_UNITS.map((u) => u.id),
-      ...LANGUAGE_LITERATURE.map((l) => l.id),
-    ];
-
-    for (const id of orderedPools) {
-      if (!state.progress[id]) {
-        const meta = getItemMetaById(id)!;
-        return {
-          tab: meta.tab,
-          itemId: meta.id,
-          reason: 'untouched',
-          label: meta.label,
-          subject: meta.subject,
-        };
-      }
-    }
-
-    // Fallback if 100% mastered
-    const all = getAllTrackedItems();
-    const first = all[0];
-    return {
-      tab: first.tab,
-      itemId: first.id,
-      reason: 'recheck',
-      label: first.label,
-      subject: first.subject,
-    };
-  }, [recheckQueueIds, state.progress]);
+  const clearPendingIgnition = useCallback(() => {
+    setPendingIgnition(null);
+  }, []);
 
   const value = useMemo<AcademiaContextValue>(
     () => ({
@@ -826,32 +935,44 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
       getProgress,
       getDisplayStatus,
       isReCheckDue,
+      computeSubjectMetrics,
+      computePillarAverages,
       ingestResult,
       toggleMistakeFixed,
-      toggleForceReCheck,
+      setMistakeFixed,
+      toggleSound,
+      updateSubFilters,
       toggleSimulateSevenDays,
       adjustLitWrittenCount,
       exportBackupJson,
       importBackupJson,
       resetAllProgress,
-      getHighestPriorityDrill,
+      todayStreakLit,
       recheckQueueIds,
+      pendingIgnition,
+      clearPendingIgnition,
     }),
     [
       state,
       getProgress,
       getDisplayStatus,
       isReCheckDue,
+      computeSubjectMetrics,
+      computePillarAverages,
       ingestResult,
       toggleMistakeFixed,
-      toggleForceReCheck,
+      setMistakeFixed,
+      toggleSound,
+      updateSubFilters,
       toggleSimulateSevenDays,
       adjustLitWrittenCount,
       exportBackupJson,
       importBackupJson,
       resetAllProgress,
-      getHighestPriorityDrill,
+      todayStreakLit,
       recheckQueueIds,
+      pendingIgnition,
+      clearPendingIgnition,
     ]
   );
 
@@ -861,7 +982,7 @@ export function AcademiaProvider({ children }: { children: React.ReactNode }) {
 export function useAcademiaStore(): AcademiaContextValue {
   const ctx = useContext(AcademiaContext);
   if (!ctx) {
-    throw new Error('useAcademiaStore must be used inside <AcademiaProvider>');
+    throw new Error('useAcademiaStore must be used inside AcademiaProvider');
   }
   return ctx;
 }

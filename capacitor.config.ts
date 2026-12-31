@@ -4,7 +4,7 @@ const config: CapacitorConfig = {
   appId: 'com.lohvera.academia',
   appName: 'Academia',
   webDir: 'dist',
-  backgroundColor: '#F7F8FA',
+  backgroundColor: '#f3f7f4',
   android: {
     allowMixedContent: false,
     captureInput: true,

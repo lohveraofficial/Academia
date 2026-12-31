@@ -1,3 +1,6 @@
+export type AppTab = 'focus' | 'dashboard' | 'streak';
+
+// Legacy tab id retained for syllabus metadata compatibility
 export type TabId =
   | 'command'
   | 'science-sst'
@@ -7,6 +10,15 @@ export type TabId =
   | 'vault';
 
 export type SubjectKey = 'Science' | 'SST' | 'Maths' | 'English' | 'Hindi' | 'IT';
+
+export type ThemeSubjectKey =
+  | 'all'
+  | 'science'
+  | 'sst'
+  | 'math'
+  | 'english'
+  | 'hindi'
+  | 'it';
 
 export type Discipline =
   | 'Physics'
@@ -141,12 +153,79 @@ export interface ResultLogEntry {
   loggedAt: string;
 }
 
+export interface StreakState {
+  current: number;
+  best: number;
+  totalDays: number;
+  lastCompletedDate: string | null; // YYYY-MM-DD local calendar date
+  completedDates: string[]; // unique YYYY-MM-DD dates
+}
+
+export interface SubjectSubFilters {
+  science: {
+    Physics: boolean;
+    Chemistry: boolean;
+    Biology: boolean;
+  };
+  sst: {
+    History: boolean;
+    Geography: boolean;
+    Civics: boolean;
+    Economics: boolean;
+  };
+  english: {
+    Literature: boolean;
+    Writing: boolean;
+    Grammar: boolean;
+  };
+  hindi: {
+    Literature: boolean;
+    Writing: boolean;
+    Grammar: boolean;
+  };
+  it: {
+    includeEmployability: boolean;
+  };
+}
+
+export interface AcademiaPreferences {
+  soundOn: boolean;
+  subFilters: SubjectSubFilters;
+}
+
 export interface AcademiaState {
-  version: 1;
+  version: 2;
   progress: Record<string, ItemProgress>;
   mistakes: MistakeVaultEntry[];
   logs: ResultLogEntry[];
+  streak: StreakState;
+  preferences: AcademiaPreferences;
   simulateSevenDays: boolean;
+}
+
+export interface RollableTopic {
+  id: string;
+  subject: SubjectKey;
+  themeKey: Exclude<ThemeSubjectKey, 'all'>;
+  title: string;
+  chapter: string;
+  branch: string; // e.g., Physics, History, Algebra, Literature, Writing, Grammar, Technical
+  summary: string;
+  duration: string;
+  defaultMode: Exclude<DrillMode, 'recheck'>;
+  // Optional specialized data references
+  subtopic?: SubtopicItem;
+  mathsChapter?: MathsChapterItem;
+  litItem?: LanguageLitItem;
+  writingItem?: WritingFormatItem;
+  grammarItem?: GrammarUnitItem;
+  itUnit?: ITUnitItem;
+}
+
+export interface StreakIgnitionEvent {
+  fromDay: number;
+  toDay: number;
+  isPreview: boolean;
 }
 
 export interface NextDrillTarget {

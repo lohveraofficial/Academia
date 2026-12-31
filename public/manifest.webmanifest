@@ -1,0 +1,38 @@
+{
+  "name": "Academia — CBSE Class 10 Mission 100%",
+  "short_name": "Academia",
+  "description": "CBSE Class 10 Mastery Engine with tactile topic roller, AI board examiner drills, mistake vault, and daily study streak.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f7f4",
+  "theme_color": "#157a4c",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick Roll Target",
+      "short_name": "Quick Roll",
+      "description": "Instantly roll a random CBSE Class 10 study target",
+      "url": "/?quickroll=1"
+    },
+    {
+      "name": "Preparation Dashboard",
+      "short_name": "Dashboard",
+      "description": "Check subject readiness and open the Mistake Vault",
+      "url": "/?tab=dashboard"
+    },
+    {
+      "name": "Daily Study Streak",
+      "short_name": "Streak",
+      "description": "View your live daily study hearth",
+      "url": "/?tab=streak"
+    }
+  ]
+}
