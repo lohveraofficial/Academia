@@ -127,7 +127,7 @@ export function parseAcademiaResultJson(rawInput: string, expectedItemId?: strin
   // Enforce the 80% Mastery Gatekeeper safeguard if AI hallucinated status
   if (scorePercent < 80 && status === 'mastered') {
     status = 'weak';
-    warnings.push('Score is below 80% — Academia automatically enforced the 80% Gatekeeper and marked it Weak.');
+    warnings.push('Score is below 80% — Academy automatically enforced the 80% Gatekeeper and marked it Weak.');
   }
 
   const rawPillars = (obj.pillarScores && typeof obj.pillarScores === 'object'
@@ -183,68 +183,4 @@ export function parseAcademiaResultJson(rawInput: string, expectedItemId?: strin
       examinerNote,
     },
   };
-}
-
-/**
- * Generates realistic sample `academia.result.v1` JSON (wrapped in a ```json fence to also prove fence stripping)
- * so the user can test the full ingestion flow in 2 seconds.
- */
-export function buildSampleResultJson(
-  itemId: string,
-  subject: SubjectKey,
-  mode: DrillMode,
-  variant: 'mastered' | 'weak' = 'mastered'
-): string {
-  const sample: AcademiaResultV1 =
-    variant === 'mastered'
-      ? {
-          schema: 'academia.result.v1',
-          itemId,
-          subject,
-          mode,
-          attemptCount: 1,
-          scorePercent: 92,
-          status: 'mastered',
-          pillarScores: {
-            knowledgePercent: 95,
-            presentationPercent: 88,
-          },
-          conceptualGaps: [],
-          missedKeywords: [
-            subject === 'Science'
-              ? 'Specify exact NCERT condition/catalyst above the reaction arrow'
-              : subject === 'Maths'
-              ? 'Write explicit theorem/formula name before substituting values'
-              : 'Use exact NCERT value-point terminology in opening line',
-          ],
-          presentationTraps: [
-            'Q4 answer had one extra filler sentence — tighten to crisp bullet points',
-          ],
-          examinerNote: 'Strong command of the core concept; underline key NCERT terms on board day.',
-        }
-      : {
-          schema: 'academia.result.v1',
-          itemId,
-          subject,
-          mode,
-          attemptCount: 2,
-          scorePercent: 68,
-          status: 'weak',
-          pillarScores: {
-            knowledgePercent: 72,
-            presentationPercent: 62,
-          },
-          conceptualGaps: [
-            `Confused edge-case exception in ${subject} Q3 application question`,
-          ],
-          missedKeywords: [
-            'Missed exact NCERT marking-scheme term required for full 1-mark credit',
-          ],
-          presentationTraps: [
-            'Misread "NOT correct" in Q1 Assertion-Reason and skipped unit/step in Q5',
-          ],
-          examinerNote: 'Re-read the highlighted NCERT paragraph tomorrow and re-attempt on paper.',
-        };
-
-  return `\`\`\`json\n${JSON.stringify(sample, null, 2)}\n\`\`\``;
 }

@@ -8,6 +8,139 @@ import type {
 
 const STORAGE_KEY_V2 = 'academia_m100_v2';
 const LEGACY_KEY_V1 = 'academia_m100_v1';
+const SEED_CLEANUP_FLAG_KEY = 'academia_m100_seed_cleanup_v1';
+
+const SEED_MISTAKE_IDS = new Set([
+  'mk-seed-01',
+  'mk-seed-02',
+  'mk-seed-03',
+  'mk-seed-04',
+  'mk-seed-05',
+  'mk-seed-06',
+  'mk-seed-07',
+  'mk-seed-08',
+]);
+
+const SEED_LOG_IDS = new Set([
+  'log-seed-01',
+  'log-seed-02',
+  'log-seed-03',
+  'log-seed-04',
+  'log-seed-05',
+]);
+
+interface SeedProgressFingerprint {
+  status: 'mastered' | 'weak';
+  bestScore: number;
+  lastScore: number;
+  attempts: number;
+  lastKnowledgePercent: number;
+  lastPresentationPercent: number;
+  lastExaminerNote: string;
+  writtenAnswersCount?: number;
+}
+
+// Exact verbatim fingerprints of the removed legacy buildSeedState() entries.
+// A stored progress entry is removed during the one-time migration ONLY if every field matches exactly,
+// ensuring any topic a real user drilled or edited is left completely untouched.
+const SEED_PROGRESS_FINGERPRINTS: Record<string, SeedProgressFingerprint> = {
+  'sci-ch1-01': { status: 'mastered', bestScore: 95, lastScore: 95, attempts: 1, lastKnowledgePercent: 95, lastPresentationPercent: 94, lastExaminerNote: 'Clean state symbols and balanced stoichiometry.' },
+  'sci-ch1-03': { status: 'mastered', bestScore: 88, lastScore: 88, attempts: 1, lastKnowledgePercent: 90, lastPresentationPercent: 85, lastExaminerNote: 'Remember to mention "brown fumes of NO2" for Pb(NO3)2 heating.' },
+  'sci-ch2-06': { status: 'mastered', bestScore: 92, lastScore: 92, attempts: 1, lastKnowledgePercent: 95, lastPresentationPercent: 89, lastExaminerNote: 'Exact anode/cathode products nailed.' },
+  'sci-ch4-06': { status: 'mastered', bestScore: 92, lastScore: 92, attempts: 1, lastKnowledgePercent: 96, lastPresentationPercent: 88, lastExaminerNote: 'Always write conc. H2SO4 and 443 K above the dehydration arrow.' },
+  'sci-ch5-05': { status: 'mastered', bestScore: 86, lastScore: 86, attempts: 1, lastKnowledgePercent: 88, lastPresentationPercent: 84, lastExaminerNote: 'Clear separation of pulmonary and systemic circulation.' },
+  'sci-ch9-04': { status: 'weak', bestScore: 64, lastScore: 64, attempts: 2, lastKnowledgePercent: 70, lastPresentationPercent: 58, lastExaminerNote: 'Re-practice refractive index ratio direction (n21 = v1/v2) and arrow heads on ray diagrams.' },
+  'sci-ch11-03': { status: 'weak', bestScore: 72, lastScore: 72, attempts: 2, lastKnowledgePercent: 76, lastPresentationPercent: 68, lastExaminerNote: 'Do not forget volume stays constant when a wire is stretched to 2L (A becomes A/2, R becomes 4R).' },
+  'sci-ch13-03': { status: 'mastered', bestScore: 84, lastScore: 84, attempts: 1, lastKnowledgePercent: 90, lastPresentationPercent: 78, lastExaminerNote: 'State "unidirectional flow" and "10% law" explicitly.' },
+  'sst-his-ch2-03': { status: 'mastered', bestScore: 90, lastScore: 90, attempts: 1, lastKnowledgePercent: 92, lastPresentationPercent: 88, lastExaminerNote: 'Crisp timeline of Lahore 1929 -> 11 demands -> Dandi March.' },
+  'sst-geo-ch1-03': { status: 'weak', bestScore: 70, lastScore: 70, attempts: 2, lastKnowledgePercent: 74, lastPresentationPercent: 66, lastExaminerNote: 'Distinguish Khadar (new, fine, fertile) vs Bangar (old, kankar nodules) cleanly.' },
+  'sst-civ-ch1-02': { status: 'mastered', bestScore: 94, lastScore: 94, attempts: 1, lastKnowledgePercent: 96, lastPresentationPercent: 92, lastExaminerNote: 'All 4 elements of the Belgian model cited accurately.' },
+  'sst-eco-ch3-03': { status: 'mastered', bestScore: 88, lastScore: 88, attempts: 1, lastKnowledgePercent: 90, lastPresentationPercent: 86, lastExaminerNote: 'Strong SHG explanation; mention collateral-free loans explicitly.' },
+  'math-ch01': { status: 'mastered', bestScore: 94, lastScore: 94, attempts: 1, lastKnowledgePercent: 96, lastPresentationPercent: 92, lastExaminerNote: 'State "p and q are co-prime integers, q != 0" in irrationality proofs.' },
+  'math-ch02': { status: 'mastered', bestScore: 90, lastScore: 90, attempts: 1, lastKnowledgePercent: 92, lastPresentationPercent: 88, lastExaminerNote: 'Sharp symmetric root algebra.' },
+  'math-ch04': { status: 'mastered', bestScore: 88, lastScore: 88, attempts: 2, lastKnowledgePercent: 92, lastPresentationPercent: 84, lastExaminerNote: 'Always write discriminant formula D = b² - 4ac before substitution.' },
+  'math-ch06': { status: 'weak', bestScore: 68, lastScore: 68, attempts: 2, lastKnowledgePercent: 72, lastPresentationPercent: 64, lastExaminerNote: 'Missing "Given / To Prove / Construction" block cost 1.5 step marks in BPT proof.' },
+  'math-ch08': { status: 'weak', bestScore: 74, lastScore: 74, attempts: 2, lastKnowledgePercent: 76, lastPresentationPercent: 72, lastExaminerNote: 'Practice dividing numerator & denominator by cosθ in sec/tan identity proofs.' },
+  'eng-lit-01': { status: 'mastered', bestScore: 90, lastScore: 90, attempts: 1, lastKnowledgePercent: 92, lastPresentationPercent: 88, writtenAnswersCount: 4, lastExaminerNote: 'Crisp value points on Nicola & Jacopo’s quiet dignity.' },
+  'eng-lit-09': { status: 'mastered', bestScore: 86, lastScore: 86, attempts: 1, lastKnowledgePercent: 88, lastPresentationPercent: 84, writtenAnswersCount: 3, lastExaminerNote: 'Good contrast between arrogance and the irony of decay.' },
+  'eng-grm-04': { status: 'weak', bestScore: 70, lastScore: 70, attempts: 2, lastKnowledgePercent: 72, lastPresentationPercent: 68, lastExaminerNote: 'Do not backshift universal truths or forget to drop "that" before WH-words in reported questions.' },
+  'hin-lit-08': { status: 'mastered', bestScore: 88, lastScore: 88, attempts: 1, lastKnowledgePercent: 90, lastPresentationPercent: 86, writtenAnswersCount: 3, lastExaminerNote: 'सटीक शब्द-चयन और छोटे स्पष्ट वाक्य।' },
+  'hin-grm-03': { status: 'weak', bestScore: 72, lastScore: 72, attempts: 2, lastKnowledgePercent: 74, lastPresentationPercent: 70, lastExaminerNote: 'कर्मधारय और बहुव्रीहि का अंतर विग्रह के आधार पर स्पष्ट लिखें।' },
+  'it-tech-01': { status: 'mastered', bestScore: 96, lastScore: 96, attempts: 1, lastKnowledgePercent: 98, lastPresentationPercent: 94, lastExaminerNote: 'All 6 LibreOffice Writer style categories accurate.' },
+  'it-tech-02': { status: 'mastered', bestScore: 92, lastScore: 92, attempts: 1, lastKnowledgePercent: 94, lastPresentationPercent: 90, lastExaminerNote: 'Goal Seek vs Solver distinction crystal clear.' },
+  'it-emp-01': { status: 'mastered', bestScore: 94, lastScore: 94, attempts: 1, lastKnowledgePercent: 95, lastPresentationPercent: 93, lastExaminerNote: '7 Cs recalled in exact board order.' },
+};
+
+function matchesExactSeedProgress(itemId: string, entry: unknown): boolean {
+  const fp = SEED_PROGRESS_FINGERPRINTS[itemId];
+  if (!fp || !entry || typeof entry !== 'object') return false;
+  const p = entry as Record<string, unknown>;
+  return (
+    p.itemId === itemId &&
+    p.status === fp.status &&
+    p.bestScore === fp.bestScore &&
+    p.lastScore === fp.lastScore &&
+    p.attempts === fp.attempts &&
+    p.lastKnowledgePercent === fp.lastKnowledgePercent &&
+    p.lastPresentationPercent === fp.lastPresentationPercent &&
+    p.lastExaminerNote === fp.lastExaminerNote &&
+    (fp.writtenAnswersCount === undefined
+      ? p.writtenAnswersCount === undefined
+      : p.writtenAnswersCount === fp.writtenAnswersCount)
+  );
+}
+
+function stripLegacySeedRecords(state: AcademiaState): AcademiaState {
+  let removedSeedItems = false;
+
+  const filteredMistakes = state.mistakes.filter((m) => {
+    if (m && typeof m.id === 'string' && SEED_MISTAKE_IDS.has(m.id)) {
+      removedSeedItems = true;
+      return false;
+    }
+    return true;
+  });
+
+  const filteredLogs = state.logs.filter((l) => {
+    if (l && typeof l.id === 'string' && SEED_LOG_IDS.has(l.id)) {
+      removedSeedItems = true;
+      return false;
+    }
+    return true;
+  });
+
+  const filteredProgress: AcademiaState['progress'] = {};
+  for (const [id, entry] of Object.entries(state.progress)) {
+    if (matchesExactSeedProgress(id, entry)) {
+      removedSeedItems = true;
+      continue;
+    }
+    filteredProgress[id] = entry;
+  }
+
+  const hasAnyRealActivity =
+    Object.keys(filteredProgress).length > 0 ||
+    filteredMistakes.length > 0 ||
+    filteredLogs.length > 0;
+
+  // Reset the 1-day seeded streak ONLY when exact seed entries were removed
+  // and zero real user-created progress, mistakes, or logs remain.
+  const isUntouchedSeededStreak =
+    removedSeedItems &&
+    !hasAnyRealActivity &&
+    state.streak.current === 1 &&
+    state.streak.best === 1 &&
+    state.streak.totalDays === 1 &&
+    state.streak.completedDates.length === 1;
+
+  return {
+    ...state,
+    progress: filteredProgress,
+    mistakes: filteredMistakes,
+    logs: filteredLogs,
+    streak: isUntouchedSeededStreak ? createDefaultStreak() : state.streak,
+  };
+}
 
 const VALID_THEME_KEYS: ThemeSubjectKey[] = [
   'all',
@@ -77,23 +210,13 @@ export function createDefaultSubFilters(): SubjectSubFilters {
   };
 }
 
-export function createDefaultStreak(seededYesterday = true): StreakState {
-  if (!seededYesterday) {
-    return {
-      current: 0,
-      best: 0,
-      totalDays: 0,
-      lastCompletedDate: null,
-      completedDates: [],
-    };
-  }
-  const yesterday = getLocalDateStr(-1);
+export function createDefaultStreak(): StreakState {
   return {
-    current: 1,
-    best: 1,
-    totalDays: 1,
-    lastCompletedDate: yesterday,
-    completedDates: [yesterday],
+    current: 0,
+    best: 0,
+    totalDays: 0,
+    lastCompletedDate: null,
+    completedDates: [],
   };
 }
 
@@ -170,17 +293,27 @@ export const localAcademiaRepository: AcademiaRepository = {
     const fallback = fallbackFactory();
     try {
       const rawV2 = window.localStorage.getItem(STORAGE_KEY_V2);
-      if (rawV2) {
-        const parsed = JSON.parse(rawV2) as Partial<AcademiaState>;
-        return normalizeState(parsed, fallback);
+      const rawV1 = !rawV2 ? window.localStorage.getItem(LEGACY_KEY_V1) : null;
+      const rawJson = rawV2 ?? rawV1;
+      if (!rawJson) {
+        return fallback;
       }
-      // Graceful migration from v1
-      const rawV1 = window.localStorage.getItem(LEGACY_KEY_V1);
-      if (rawV1) {
-        const parsedV1 = JSON.parse(rawV1) as Partial<AcademiaState>;
-        return normalizeState(parsedV1, fallback);
+
+      const parsed = JSON.parse(rawJson) as Partial<AcademiaState>;
+      const normalized = normalizeState(parsed, fallback);
+
+      // Run one-time safe cleanup to remove only exact hardcoded seed items from earlier versions
+      if (!window.localStorage.getItem(SEED_CLEANUP_FLAG_KEY)) {
+        const cleaned = stripLegacySeedRecords(normalized);
+        try {
+          window.localStorage.setItem(SEED_CLEANUP_FLAG_KEY, '1');
+        } catch {
+          // Ignore quota errors on flag write
+        }
+        return cleaned;
       }
-      return fallback;
+
+      return normalized;
     } catch {
       return fallback;
     }

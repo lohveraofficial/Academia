@@ -44,7 +44,7 @@ function buildCoreExaminerRules(itemId: string, subject: SubjectKey, mode: Drill
      * Name ONLY the exact conceptual gap, missed NCERT keyword, or question-misreading / step-marking error.
      * Tell me to review that exact gap and reply "READY" for a completely fresh set of 5 non-repeating board-level questions on this same target.
    - 2-FAIL RESCUE RULE:
-     * If I fail to hit 80% on 2 consecutive rounds for this same target, stop looping and output the JSON block with "status": "weak" and "attemptCount": 2 so I can log it in red inside Academia and re-attack it tomorrow.
+     * If I fail to hit 80% on 2 consecutive rounds for this same target, stop looping and output the JSON block with "status": "weak" and "attemptCount": 2 so I can log it in red inside Academy and re-attack it tomorrow.
    - If my score is 80% to 100%:
      * Briefly confirm mastery (2–3 lines max) and immediately output ONLY the final JSON block below inside a \`\`\`json fence.
 
@@ -59,7 +59,7 @@ export function buildSubtopicPrompt(item: SubtopicItem): string {
 Mission: Take me to 99–100% by eliminating every conceptual gap, missed NCERT keyword, and presentation trap.
 
 TARGET METADATA:
-- Academia Item ID: ${item.id}
+- Academy Item ID: ${item.id}
 - Subject & Discipline: ${item.subject} (${item.discipline})
 - Chapter: Ch ${item.chapterNumber} — ${item.chapterTitle}
 - Atomic Subtopic: ${item.title}
@@ -81,7 +81,7 @@ export function buildMathsVariationPrompt(chapter: MathsChapterItem): string {
 Mission: Stress-test EVERY recurring CBSE board archetype for this chapter so I never have to invent a method in the exam hall.
 
 TARGET METADATA:
-- Academia Item ID: ${chapter.id}
+- Academy Item ID: ${chapter.id}
 - Subject: Mathematics (Standard / Code 041)
 - Chapter: Ch ${chapter.chapterNumber} — ${chapter.title} (${chapter.weightageHint})
 - Mandatory Archetypes to Cover:
@@ -109,7 +109,7 @@ export function buildLiteratureAlignmentPrompt(item: LanguageLitItem, completedC
 Mission: Train me to write short, crisp, full-value answers that match the official CBSE Marking Scheme style.
 
 TARGET METADATA:
-- Academia Item ID: ${item.id}
+- Academy Item ID: ${item.id}
 - Subject: ${boardCode}
 - Prescribed Textbook & Genre: ${item.book} (${item.genre})
 - Chapter: "${item.title}" by ${item.author}
@@ -140,7 +140,7 @@ export function buildWritingRoulettePrompt(format: WritingFormatItem, selectedTa
 Mission: Lock in full marks (${format.marks}/${format.marks}) on board writing tasks through zero format errors and crisp expression.
 
 TARGET METADATA:
-- Academia Item ID: ${format.id}
+- Academy Item ID: ${format.id}
 - Subject: ${boardCode}
 - Task Format: ${format.title}
 - Marks & Word Limit: ${format.marks} Marks | Strictly ${format.wordLimit}
@@ -163,7 +163,7 @@ export function buildGrammarRulePrompt(unit: GrammarUnitItem): string {
 Mission: Zero-guessing grammar mastery — every single answer MUST cite the exact grammatical rule.
 
 TARGET METADATA:
-- Academia Item ID: ${unit.id}
+- Academy Item ID: ${unit.id}
 - Subject: ${boardCode}
 - Grammar Unit: ${unit.title}
 - Core Board Rule Focus: ${unit.ruleFocus}
@@ -186,7 +186,7 @@ export function buildItPyqPrompt(unit: ITUnitItem): string {
 Mission: Lock in 48–50/50 by drilling the highest-frequency repeated CBSE PYQs for this unit.
 
 TARGET METADATA:
-- Academia Item ID: ${unit.id}
+- Academy Item ID: ${unit.id}
 - Subject: Information Technology (Code 402)
 - Section: ${unit.category === 'technical' ? 'Part B — Subject-Specific Technical Skills' : 'Part A — Employability Skills'}
 - Unit ${unit.unitNumber}: ${unit.title} (${unit.marksWeightage})
@@ -205,7 +205,7 @@ export function buildReCheckPrompt(itemId: string, subject: SubjectKey, label: s
 Mission: Verify long-term retention under exam-day pressure in just 2 surgical questions.
 
 TARGET METADATA:
-- Academia Item ID: ${itemId}
+- Academy Item ID: ${itemId}
 - Subject: ${subject}
 - Topic Under Re-Check: ${label} (${chapter})
 
@@ -213,7 +213,7 @@ RETENTION RE-CHECK PROTOCOL:
 - Ask ONLY 2 sharp, high-trap CBSE Board-level questions (one conceptual/competency trap + one keyword/step-marking short answer).
 - Wait for my written paper answers.
 - Passing (>= 80%) confirms retention and refreshes my mastery timestamp ("status": "mastered").
-- Failing (< 80%) immediately demotes this topic back to "weak" ("status": "weak") — NO retries in Re-Check mode; output the JSON block right after grading my 2 answers so Academia moves it back to the Weak Pool.
+- Failing (< 80%) immediately demotes this topic back to "weak" ("status": "weak") — NO retries in Re-Check mode; output the JSON block right after grading my 2 answers so Academy moves it back to the Weak Pool.
 
 REQUIRED FINAL JSON CONTRACT:
 ${buildJsonContract(itemId, subject, 'recheck')}

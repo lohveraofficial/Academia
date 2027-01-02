@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.lohvera.academia',
-  appName: 'Academia',
+  appName: 'Academy',
   webDir: 'dist',
   backgroundColor: '#f3f7f4',
   android: {

@@ -2534,11 +2534,23 @@ html, body {
 }
 
 .streak-brand-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--streak-ink-muted);
+}
+
+.streak-brand-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: block;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .hearth-icon-btn {

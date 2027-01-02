@@ -21,7 +21,7 @@ import type {
   ThemeSubjectKey,
 } from '../types/academia';
 import { audioEngine } from '../utils/audioSynth';
-import { buildSampleResultJson, parseAcademiaResultJson } from '../utils/jsonParser';
+import { parseAcademiaResultJson } from '../utils/jsonParser';
 import { ManualPickerSheet } from './ManualPickerSheet';
 
 export interface FocusIncomingTarget {
@@ -1166,14 +1166,6 @@ export function FocusView({
       setCopiedPrompt(true);
       window.setTimeout(() => setCopiedPrompt(false), 2400);
     }
-  };
-
-  const handlePasteSample = (variant: 'mastered' | 'weak' = 'mastered') => {
-    if (!currentTopic) return;
-    const mode = isReCheckDrill ? 'recheck' : currentTopic.defaultMode;
-    setJsonInput(buildSampleResultJson(currentTopic.id, currentTopic.subject, mode, variant));
-    setJsonError(null);
-    setJsonWarnings([]);
   };
 
   const handleValidateAndSave = () => {
@@ -2335,15 +2327,6 @@ export function FocusView({
                       >
                         Lock In Result JSON
                       </h2>
-                      <div style={{ display: 'flex', gap: 10 }}>
-                        <button
-                          type="button"
-                          className="caption-link"
-                          onClick={() => handlePasteSample('mastered')}
-                        >
-                          Paste Sample JSON
-                        </button>
-                      </div>
                     </div>
 
                     <textarea

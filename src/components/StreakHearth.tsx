@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import academyLogo from '../assets/academy-logo.png';
 import { useAcademiaStore } from '../store/useAcademiaStore';
 import type { StreakIgnitionEvent } from '../types/academia';
 import { audioEngine } from '../utils/audioSynth';
@@ -770,7 +771,15 @@ export function StreakHearth({
       {/* Minimal Top Bar */}
       <div className="hearth-top-bar">
         <span className="streak-brand-tag">
-          {mode === 'overlay' ? 'Academia · Streak Ignited' : 'Academia'}
+          <img
+            src={academyLogo}
+            alt=""
+            width={18}
+            height={18}
+            className="streak-brand-logo"
+            aria-hidden="true"
+          />
+          <span>{mode === 'overlay' ? 'Academy · Streak Ignited' : 'Academy'}</span>
         </span>
 
         <button

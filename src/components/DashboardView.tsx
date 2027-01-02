@@ -229,7 +229,7 @@ export function DashboardView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `academia-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `academy-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setSettingsOpen(false);
@@ -464,22 +464,8 @@ export function DashboardView({
                 type="button"
                 className="dropdown-option"
                 onClick={() => {
-                  resetAllProgress('seed');
-                  setSettingsOpen(false);
-                  showToast('Sample CBSE progress restored');
-                }}
-              >
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                  Restore Demo Progress
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className="dropdown-option"
-                onClick={() => {
-                  if (window.confirm('Clear all Academia progress, mistakes, and streak history?')) {
-                    resetAllProgress('empty');
+                  if (window.confirm('Clear all Academy progress, mistakes, and streak history?')) {
+                    resetAllProgress();
                     setSettingsOpen(false);
                     showToast('All progress reset to zero');
                   }
